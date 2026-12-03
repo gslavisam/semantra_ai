@@ -24,9 +24,11 @@ import {
   FileJson,
   Undo2,
   AlertOctagon,
-  Copy
+  Copy,
+  RotateCcw
 } from 'lucide-react';
 import { MappingRow } from '../types';
+import { ParsedSchema } from './WorkspaceSetup';
 
 export interface BatchRecord {
   id: string;
@@ -58,6 +60,10 @@ interface BatchJobMeta {
 interface HumanInTheLoopExecutionConsoleProps {
   activeMappings?: MappingRow[];
   selectedPreset?: string;
+  parsedSourceSchema?: ParsedSchema | null;
+  parsedTargetSchema?: ParsedSchema | null;
+  isWorkspacePipelineMode?: boolean;
+  onPublishToCatalog?: () => void;
   onReturnToWorkspace?: () => void;
 }
 
@@ -193,15 +199,179 @@ const PRESET_JOBS: { meta: BatchJobMeta; records: BatchRecord[] }[] = [
   }
 ];
 
+function getRealisticSampleValue(
+  fieldName: string,
+  sampleValues?: Record<string, string>,
+  previewRows?: Record<string, string>[],
+  idx: number = 0
+): string {
+  if (sampleValues && sampleValues[fieldName] !== undefined && sampleValues[fieldName] !== '') {
+    return String(sampleValues[fieldName]);
+  }
+  if (previewRows && previewRows.length > 0) {
+    for (const r of previewRows) {
+      if (r[fieldName] !== undefined && r[fieldName] !== '') {
+        return String(r[fieldName]);
+      }
+    }
+  }
+  const fn = fieldName.toUpperCase();
+  if (fn.includes('DATE') || fn.includes('DAT') || fn.includes('ERDAT') || fn.includes('AEDAT')) return '2026-09-01';
+  if (fn.includes('AMT') || fn.includes('PRICE') || fn.includes('SALES') || fn.includes('NETWR') || fn.includes('TOTAL')) return '12,500.00';
+  if (fn.includes('CURR') || fn.includes('WAERS')) return 'EUR';
+  if (fn.includes('COUNTRY') || fn.includes('LAND')) return 'DE';
+  if (fn.includes('CITY') || fn.includes('ORT')) return 'Munich';
+  if (fn.includes('ZIP') || fn.includes('PSTLZ')) return '80331';
+  if (fn.includes('EMAIL') || fn.includes('MAIL')) return 'contact@enterprise.de';
+  if (fn.includes('PHONE') || fn.includes('TEL')) return '+49 89 2345 6789';
+  if (fn.includes('NAME') || fn.includes('TEXT') || fn.includes('DESC')) return 'Bavaria Tech Solutions GmbH';
+  if (fn.includes('ID') || fn.includes('NUM') || fn.includes('NR') || fn.includes('KUNNR') || fn.includes('MATNR') || fn.includes('LIFNR')) return `ID-${100240 + idx * 13}`;
+  if (fn.includes('STATUS') || fn.includes('STAT')) return 'ACTIVE';
+  if (fn.includes('ORG') || fn.includes('VKORG')) return '1000';
+  if (fn.includes('CHANNEL') || fn.includes('VTWEG')) return '10';
+  if (fn.includes('DIVISION') || fn.includes('SPART')) return '00';
+  return `val_${fieldName.toLowerCase()}`;
+}
+
+function buildWorkspaceJob(
+  mappings: MappingRow[],
+  selectedPreset: string = 'customer_sales_area',
+  parsedSourceSchema?: ParsedSchema | null,
+  parsedTargetSchema?: ParsedSchema | null
+): { meta: BatchJobMeta; records: BatchRecord[] } {
+  const sourceFileName = parsedSourceSchema?.name || (selectedPreset ? `${selectedPreset}_source_feed.csv` : 'active_workspace_feed.csv');
+  const sourceSystemName = parsedSourceSchema 
+    ? `Uploaded Ingestion (${parsedSourceSchema.name})`
+    : selectedPreset === 'customer_sales_area'
+    ? 'SAP S/4HANA (KNA1/KNVV Tables)'
+    : selectedPreset === 'material_master'
+    ? 'SAP S/4HANA (MARA/MARC Tables)'
+    : selectedPreset === 'supplier_master'
+    ? 'SAP S/4HANA (LFA1/LFB1 Tables)'
+    : selectedPreset === 'generic_account_master'
+    ? 'Salesforce CRM (Account & Contact Object)'
+    : 'Enterprise Source Feed (Batch Ingest)';
+
+  const targetModelName = parsedTargetSchema?.name
+    ? `Target: ${parsedTargetSchema.name}`
+    : selectedPreset === 'customer_sales_area'
+    ? 'Canonical.CustomerMaster (v2.4.0)'
+    : selectedPreset === 'material_master'
+    ? 'Canonical.ProductMaterial (v2.1.0)'
+    : selectedPreset === 'supplier_master'
+    ? 'Canonical.VendorSupplier (v2.0.0)'
+    : selectedPreset === 'generic_account_master'
+    ? 'Canonical.CustomerAccount (v1.5.0)'
+    : 'Canonical.EnterpriseModel (v1.0.0)';
+
+  const totalVol = parsedSourceSchema?.parsedPreviewRows?.length 
+    ? Math.max(parsedSourceSchema.parsedPreviewRows.length * 150, 2400)
+    : Math.max(mappings.length * 180, 1800);
+
+  const meta: BatchJobMeta = {
+    jobId: `JOB-WS-${selectedPreset.toUpperCase().replace(/[^A-Z0-9]/g, '-')}`,
+    jobName: `Active Pipeline: ${parsedSourceSchema?.name || selectedPreset.replace(/_/g, ' ').toUpperCase()}`,
+    sourceSystem: sourceSystemName,
+    sourceFile: sourceFileName,
+    targetCanonicalModel: targetModelName,
+    totalVolume: totalVol,
+    dataContractRef: `ODC-ACTIVE-${selectedPreset.toUpperCase().replace(/[^A-Z0-9]/g, '-')}-V2`,
+    startedAt: new Date().toISOString().replace('T', ' ').substring(0, 19) + ' UTC'
+  };
+
+  const records: BatchRecord[] = mappings.map((m, idx) => {
+    const val = getRealisticSampleValue(
+      m.sourceField, 
+      parsedSourceSchema?.sampleValues, 
+      parsedSourceSchema?.parsedPreviewRows, 
+      idx
+    );
+
+    let status: 'auto_matched' | 'needs_review' | 'blocked' | 'quarantined' = 'auto_matched';
+    let issueType: 'new_alias' | 'format_error' | 'ambiguous_match' | 'null_constraint' | 'low_confidence' = 'new_alias';
+    let issueDescription = '';
+
+    if (m.decisionStatus === 'rejected') {
+      status = 'blocked';
+      issueType = 'null_constraint';
+      issueDescription = 'Explicitly rejected by analyst in Step 3. Blocked from canonical commit.';
+    } else if (m.decisionStatus === 'accepted' || (m.isApproved && m.score >= 0.85)) {
+      status = 'auto_matched';
+      issueType = 'new_alias';
+      issueDescription = `Steward approved: mapped to ${m.targetField} (${Math.round(m.score * 100)}% confidence).`;
+    } else if (m.score < 0.45) {
+      status = 'blocked';
+      issueType = 'format_error';
+      issueDescription = `Strict contract failure: match score (${Math.round(m.score * 100)}%) is below minimum execution threshold for ${m.targetField || 'target'}.`;
+    } else if (m.score < 0.85) {
+      status = 'needs_review';
+      issueType = 'ambiguous_match';
+      issueDescription = `Sub-threshold confidence (${Math.round(m.score * 100)}%). Verification required before canonical ingestion.`;
+    } else {
+      status = 'auto_matched';
+      issueType = 'new_alias';
+      issueDescription = `Deterministic match via semantic signals [${(m.signals || ['lexical', 'semantic']).join(', ')}].`;
+    }
+
+    return {
+      id: `REC-WS-${String(idx + 1).padStart(3, '0')}`,
+      sourceField: m.sourceField,
+      sourceValue: val,
+      proposedCanonical: m.targetField || 'UNMAPPED',
+      confidenceScore: m.score,
+      status,
+      issueType,
+      issueDescription,
+      similarOccurrencesCount: Math.floor((1 - m.score) * 20) + 4,
+      aiSuggestedFix: m.targetField || 'canonical_field'
+    };
+  });
+
+  return { meta, records };
+}
+
 export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionConsoleProps> = ({
   activeMappings = [],
   selectedPreset = 'customer_sales_area',
+  parsedSourceSchema,
+  parsedTargetSchema,
+  isWorkspacePipelineMode = false,
+  onPublishToCatalog,
   onReturnToWorkspace
 }) => {
-  const [selectedJobIndex, setSelectedJobIndex] = useState<number>(0);
-  const currentJob = PRESET_JOBS[selectedJobIndex];
+  // Build active workspace job dynamically
+  const workspaceJob = useMemo(() => {
+    if (!activeMappings || activeMappings.length === 0) return null;
+    return buildWorkspaceJob(activeMappings, selectedPreset, parsedSourceSchema, parsedTargetSchema);
+  }, [activeMappings, selectedPreset, parsedSourceSchema, parsedTargetSchema]);
 
-  const [records, setRecords] = useState<BatchRecord[]>(currentJob.records);
+  // Combined available jobs
+  const allAvailableJobs = useMemo(() => {
+    if (isWorkspacePipelineMode) {
+      return workspaceJob ? [workspaceJob] : [];
+    }
+    // Architecture Studios: references first, then active workspace if available
+    const list = [...PRESET_JOBS];
+    if (workspaceJob) {
+      list.push({
+        meta: {
+          ...workspaceJob.meta,
+          jobName: `Active Workspace Session (${activeMappings.length} mappings)`
+        },
+        records: workspaceJob.records
+      });
+    }
+    return list;
+  }, [isWorkspacePipelineMode, workspaceJob, activeMappings.length]);
+
+  const [selectedJobIndex, setSelectedJobIndex] = useState<number>(0);
+
+  // Active job object
+  const currentJob = isWorkspacePipelineMode 
+    ? (workspaceJob || PRESET_JOBS[0])
+    : (allAvailableJobs[selectedJobIndex] || allAvailableJobs[0] || PRESET_JOBS[0]);
+
+  const [records, setRecords] = useState<BatchRecord[]>(() => currentJob ? currentJob.records : []);
   const [isRunningDryRun, setIsRunningDryRun] = useState(false);
   const [isCommitted, setIsCommitted] = useState(false);
   const [activeFilter, setActiveFilter] = useState<'all' | 'needs_review' | 'blocked' | 'quarantined' | 'auto_matched'>('all');
@@ -215,10 +385,22 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState<string>('');
 
-  // Switch presets
+  // Synchronize records when job or mode changes
+  React.useEffect(() => {
+    if (currentJob) {
+      setRecords(currentJob.records);
+      setIsCommitted(false);
+      setCommitHash(null);
+    }
+  }, [selectedJobIndex, isWorkspacePipelineMode, workspaceJob]);
+
+  // Switch presets (used in Architecture Studios)
   const handleSelectJob = (index: number) => {
     setSelectedJobIndex(index);
-    setRecords(PRESET_JOBS[index].records);
+    const target = allAvailableJobs[index] || PRESET_JOBS[index];
+    if (target) {
+      setRecords(target.records);
+    }
     setIsCommitted(false);
     setCommitHash(null);
     setNotificationMsg(null);
@@ -389,6 +571,31 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
     document.body.removeChild(a);
   };
 
+  if (isWorkspacePipelineMode && (!activeMappings || activeMappings.length === 0)) {
+    return (
+      <div className="w-full bg-white border border-slate-200 rounded-xl p-10 text-center shadow-xs space-y-4 animate-in fade-in duration-200">
+        <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center mx-auto text-indigo-600">
+          <ShieldCheck className="w-6 h-6" />
+        </div>
+        <div className="max-w-md mx-auto space-y-1.5">
+          <h3 className="text-base font-bold text-slate-900">No Active Mappings for Pipeline Execution</h3>
+          <p className="text-xs text-slate-500">
+            Step 6 (HITL Execution) operates on the mapping decisions established in Step 1 (Ingest Setup) and Step 3 (Active Decisions).
+          </p>
+        </div>
+        {onReturnToWorkspace && (
+          <button
+            onClick={onReturnToWorkspace}
+            className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer inline-flex items-center gap-2"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Return to Workspace Setup</span>
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="w-full space-y-6 pb-12 animate-in fade-in duration-200">
       
@@ -413,13 +620,30 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 border-b border-slate-100 pb-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
-                MANAGED BATCH EXECUTION
-              </span>
+              {isWorkspacePipelineMode ? (
+                <>
+                  <span className="px-2.5 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
+                    WORKSPACE PIPELINE • STEP 6
+                  </span>
+                  <span className="px-2.5 py-0.5 text-[11px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                    LIVE WORKSPACE DATA ({activeMappings.length} FIELDS)
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="px-2.5 py-0.5 text-[11px] font-mono font-bold bg-purple-50 text-purple-700 border border-purple-200 rounded">
+                    ARCHITECTURE STUDIOS • SANDBOX
+                  </span>
+                  <span className="px-2 py-0.5 text-[11px] font-mono text-slate-500 bg-slate-100 rounded border border-slate-200">
+                    REFERENCE DEMO &amp; EXCEPTION TRAINING
+                  </span>
+                </>
+              )}
               <span className="px-2 py-0.5 text-[11px] font-mono text-slate-500 bg-slate-100 rounded border border-slate-200">
                 Job ID: {currentJob.meta.jobId}
               </span>
-              <span className="px-2 py-0.5 text-[11px] font-mono bg-emerald-50 text-emerald-700 border border-emerald-200 rounded flex items-center gap-1">
+              <span className="px-2 py-0.5 text-[11px] font-mono bg-blue-50 text-blue-700 border border-blue-200 rounded flex items-center gap-1">
                 <FileCheck2 className="w-3 h-3" />
                 Contract: {currentJob.meta.dataContractRef}
               </span>
@@ -439,17 +663,24 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
 
           {/* Preset Selector & Action Buttons */}
           <div className="flex flex-wrap items-center gap-2.5 self-stretch lg:self-auto justify-end">
-            <select
-              value={selectedJobIndex}
-              onChange={(e) => handleSelectJob(Number(e.target.value))}
-              className="text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-            >
-              {PRESET_JOBS.map((j, idx) => (
-                <option key={j.meta.jobId} value={idx}>
-                  Preset: {j.meta.jobName} ({j.meta.totalVolume} rows)
-                </option>
-              ))}
-            </select>
+            {!isWorkspacePipelineMode ? (
+              <select
+                value={selectedJobIndex}
+                onChange={(e) => handleSelectJob(Number(e.target.value))}
+                className="text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              >
+                {allAvailableJobs.map((j, idx) => (
+                  <option key={j.meta.jobId} value={idx}>
+                    Preset: {j.meta.jobName} ({j.meta.totalVolume} rows)
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="flex items-center gap-2 px-3 py-2 bg-indigo-50/70 border border-indigo-200 rounded-lg text-xs font-mono text-indigo-800">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>Active Feed: {activeMappings.length} Mapped Attributes</span>
+              </div>
+            )}
 
             <button
               onClick={handleRunDryRun}
@@ -486,11 +717,28 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
                 onClick={onReturnToWorkspace}
                 className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
               >
-                Back to Pipeline
+                {isWorkspacePipelineMode ? 'Back to Pipeline (Step 4)' : 'Back to Workspace'}
               </button>
             )}
           </div>
         </div>
+
+        {/* MODE BANNER EXPLANATION */}
+        {isWorkspacePipelineMode ? (
+          <div className="bg-indigo-50/70 border border-indigo-200 rounded-lg p-3 text-xs text-indigo-900 flex items-start gap-2.5">
+            <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+            <div>
+              <strong className="font-semibold">Active Workspace Pipeline Execution:</strong> This console dynamically verifies your live dataset and mapping decisions from Step 3. Run in-memory dry-run simulation, verify sub-threshold or blocked fields, and digitally sign off the batch before promoting to the Enterprise Catalog.
+            </div>
+          </div>
+        ) : (
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-700 flex items-start gap-2.5">
+            <HelpCircle className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+            <div>
+              <strong className="font-semibold">Architecture Studios Sandbox:</strong> Interactive reference environment showcasing anomaly quarantine (Dead-Letter Queue), type drift resolution, and EU AI Act Article 14 digital sign-off on enterprise anomaly datasets (e.g. SAP invoices with calendar format errors and non-ISO currency codes).
+            </div>
+          </div>
+        )}
 
         {/* WORKFLOW PIPELINE PROGRESS BAR */}
         <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200">
@@ -570,13 +818,24 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
                 <strong>TRANSACTION COMMITTED ATOMICALLY:</strong> {commitHash}
               </span>
             </div>
-            <button
-              onClick={handleDownloadAuditReport}
-              className="px-3 py-1 bg-emerald-800 hover:bg-emerald-700 text-white rounded border border-emerald-600 transition-colors flex items-center gap-1.5 cursor-pointer text-[11px]"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export Audit Trail (.JSON)
-            </button>
+            <div className="flex items-center gap-2">
+              {isWorkspacePipelineMode && onPublishToCatalog && (
+                <button
+                  onClick={onPublishToCatalog}
+                  className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-bold border border-emerald-400 transition-colors flex items-center gap-1.5 cursor-pointer text-[11px]"
+                >
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                  Promote to Catalog
+                </button>
+              )}
+              <button
+                onClick={handleDownloadAuditReport}
+                className="px-3 py-1 bg-emerald-800 hover:bg-emerald-700 text-white rounded border border-emerald-600 transition-colors flex items-center gap-1.5 cursor-pointer text-[11px]"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export Audit Trail (.JSON)
+              </button>
+            </div>
           </div>
         )}
       </div>

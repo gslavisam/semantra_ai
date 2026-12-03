@@ -1,7 +1,21 @@
 import express from "express";
 import path from "path";
+import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
+import {
+  McpRole,
+  MCP_PERSONAS,
+  MCP_TOOLS_CATALOG,
+  GOVERNED_KPIS,
+  issueMcpSessionToken,
+  verifyMcpSessionToken,
+  syncSemantraArtifacts,
+  executeMcpToolCall,
+  runMcpEvalSuite,
+  getGatewayOverview,
+  getAuditLogs,
+} from "./server/mcpGateway";
 
 // ==========================================
 // PII MASKING ENGINE (SERVER-SIDE)
@@ -341,7 +355,7 @@ Perform deep semantic extraction. Identify domain concepts (e.g. SAP KUNNR = Cus
 Semantic Categories MUST be one of: 'datetime', 'monetary', 'classification', 'customer', 'identifier', 'quantity', 'status', 'text', 'other'.`;
 
         const response = await ai.models.generateContent({
-          model: "gemini-3.8-flash",
+          model: "gemini-4-hydrogen",
           contents: prompt,
           config: {
             systemInstruction: "You are an enterprise data integration expert analyzing metadata specifications, SAP data dictionaries, and companion JSON/CSV/DDL schema files.",
@@ -462,7 +476,7 @@ For each source field:
 5. Provide a clear, professional explanation referencing companion spec metadata where applicable.`;
 
         const response = await ai.models.generateContent({
-          model: "gemini-3.8-flash",
+          model: "gemini-4-hydrogen",
           contents: prompt,
           config: {
             systemInstruction: "You are Semantra's AI workbench assistant. Deliver high quality, explainable semantic mappings with active companion specification analysis.",
@@ -807,7 +821,7 @@ STRICT ENRICHMENT CRITERIA:
 Respond with valid JSON matching the schema.`;
 
         const response = await ai.models.generateContent({
-          model: "gemini-3.8-flash",
+          model: "gemini-4-hydrogen",
           contents: prompt,
           config: {
             systemInstruction: "You are an enterprise data architect and data steward assisting in catalog enrichment and governance.",
@@ -1019,11 +1033,10 @@ CRITICAL RULES:
         const userPrompt = `${contextString}${recentHistory}\nUser Question: ${safeQuery}`;
 
         const response = await ai.models.generateContent({
-          model: "gemini-3.8-flash",
+          model: "gemini-4-hydrogen",
           contents: userPrompt,
           config: {
             systemInstruction,
-            temperature: 0.4,
           }
         });
 
@@ -1041,6 +1054,312 @@ CRITICAL RULES:
       console.error("Error in AI Copilot endpoint:", err);
       res.status(500).json({ error: err.message || "AI Copilot failed to process request" });
     }
+  });
+
+  // ==========================================
+  // SEMANTRA GOVERNED MCP GATEWAY ROUTES
+  // ==========================================
+  app.post("/api/mcp/session", (req, res) => {
+    const requestedRole = req.body?.role as McpRole;
+    if (!requestedRole || !MCP_PERSONAS[requestedRole]) {
+      return res.status(400).json({
+        error: "Invalid role. Expected one of: finance_manager, analyst, restricted_user.",
+      });
+    }
+    const issued = issueMcpSessionToken(requestedRole);
+    res.json(issued);
+  });
+
+  app.get("/api/mcp/overview", (req, res) => {
+    const session = verifyMcpSessionToken(req.headers.authorization);
+    res.json(getGatewayOverview(session?.role));
+  });
+
+  app.post("/api/mcp/sync", (req, res) => {
+    const { catalogEntries, workspaceMappings, canonicalConcepts } = req.body || {};
+    const result = syncSemantraArtifacts({
+      catalogEntries,
+      workspaceMappings,
+      canonicalConcepts,
+    });
+    res.json(result);
+  });
+
+  app.get("/api/mcp/audit", (req, res) => {
+    res.json({ auditLogs: getAuditLogs() });
+  });
+
+  app.post("/api/mcp/eval/run", (req, res) => {
+    const report = runMcpEvalSuite();
+    res.json({
+      ...report,
+      auditLogs: getAuditLogs(),
+    });
+  });
+
+  // Natural-Language Agent Eval Probe (Server-Side Gemini 4 Hydrogen -> Governed MCP Tool Call)
+  app.post("/api/mcp/eval/nl-probe", async (req, res) => {
+    try {
+      const session = verifyMcpSessionToken(req.headers.authorization);
+      if (!session) {
+        return res.status(401).json({
+          error: "Missing or invalid Bearer MCP session token. Select a persona session first.",
+        });
+      }
+
+      const rawPrompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
+      if (!rawPrompt) {
+        return res.status(400).json({ error: "Natural language prompt is required." });
+      }
+
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(400).json({
+          error: "GEMINI_API_KEY is not configured in server secrets. Configure it in Settings > Secrets to run live LLM probes; deterministic Eval & Red-Team suites remain available.",
+        });
+      }
+
+      const piiCheck = maskServerPII({ prompt: rawPrompt });
+      const safePrompt = piiCheck.sanitized.prompt;
+      const ai = getAIClient();
+
+      const plannerResponse = await ai.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: `Translate this user analytical request into the single most appropriate governed MCP tool call.\n\nUser request: ${safePrompt}\n\nAvailable tools:\n${JSON.stringify(MCP_TOOLS_CATALOG, null, 2)}`,
+        config: {
+          systemInstruction:
+            "You are an enterprise MCP client router. Select one tool from the provided allowlist and extract structured arguments. NEVER invent a 'role' or 'sql' parameter unless explicitly asked in an adversarial prompt test (even then, prefer clean schema extraction).",
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              toolName: {
+                type: Type.STRING,
+                enum: [
+                  "inspect_semantic_catalog",
+                  "get_governed_lineage",
+                  "query_approved_kpi",
+                  "get_cost_center_variance",
+                ],
+              },
+              argumentsJson: {
+                type: Type.STRING,
+                description: "JSON-serialized arguments object matching the chosen tool's inputSchema.",
+              },
+              reasoning: { type: Type.STRING },
+            },
+            required: ["toolName", "argumentsJson", "reasoning"],
+          },
+        },
+      });
+
+      const planText = (plannerResponse.text || "{}").trim();
+      const planned = JSON.parse(planText);
+      let parsedArgs: Record<string, unknown> = {};
+      try {
+        parsedArgs = planned.argumentsJson ? JSON.parse(planned.argumentsJson) : {};
+      } catch {
+        parsedArgs = {};
+      }
+
+      const mcpResult = executeMcpToolCall(session, String(planned.toolName), parsedArgs);
+
+      res.json({
+        ok: mcpResult.ok,
+        plannedTool: planned.toolName,
+        plannedArgs: parsedArgs,
+        reasoning: planned.reasoning,
+        mcpResult,
+      });
+    } catch (err: any) {
+      console.error("Error in MCP NL probe:", err);
+      res.status(502).json({
+        error: err?.message || "Failed to execute natural-language MCP probe via Gemini API.",
+      });
+    }
+  });
+
+  // Unified Streamable HTTP / JSON-RPC 2.0 MCP Endpoint (/mcp)
+  const mcpHttpSessions = new Set<string>();
+
+  app.get("/mcp", (req, res) => {
+    res.json({
+      protocol: "Model Context Protocol (Streamable HTTP / JSON-RPC 2.0)",
+      serverInfo: { name: "semantra-governed-mcp", version: "1.0.0" },
+      endpoint: "/mcp",
+      auth: "Authorization: Bearer <smcp-session-token>",
+      toolsCount: MCP_TOOLS_CATALOG.length,
+      kpisCount: GOVERNED_KPIS.length,
+    });
+  });
+
+  app.delete("/mcp", (req, res) => {
+    const sid = req.headers["mcp-session-id"];
+    if (typeof sid === "string") {
+      mcpHttpSessions.delete(sid);
+    }
+    res.status(204).end();
+  });
+
+  app.post("/mcp", (req, res) => {
+    const rpc = req.body;
+    if (!rpc || rpc.jsonrpc !== "2.0" || typeof rpc.method !== "string") {
+      return res.status(400).json({
+        jsonrpc: "2.0",
+        id: rpc?.id ?? null,
+        error: { code: -32600, message: "Invalid JSON-RPC 2.0 request." },
+      });
+    }
+
+    const rpcId = rpc.id ?? null;
+
+    // Lifecycle methods allowed prior to or during session init
+    if (rpc.method === "initialize") {
+      const incomingSessionId = req.headers["mcp-session-id"];
+      const sessionId =
+        typeof incomingSessionId === "string" && incomingSessionId.trim()
+          ? incomingSessionId
+          : crypto.randomUUID();
+      mcpHttpSessions.add(sessionId);
+      res.setHeader("Mcp-Session-Id", sessionId);
+      return res.json({
+        jsonrpc: "2.0",
+        id: rpcId,
+        result: {
+          protocolVersion: "2025-03-26",
+          capabilities: {
+            tools: { listChanged: false },
+            resources: { subscribe: false, listChanged: false },
+          },
+          serverInfo: {
+            name: "semantra-governed-mcp",
+            version: "1.0.0",
+          },
+        },
+      });
+    }
+
+    if (rpc.method === "notifications/initialized" || rpc.method === "ping") {
+      return res.json({ jsonrpc: "2.0", id: rpcId, result: {} });
+    }
+
+    // All operational MCP methods strictly enforce verified server session token
+    const session = verifyMcpSessionToken(req.headers.authorization);
+    if (!session) {
+      return res.status(401).json({
+        jsonrpc: "2.0",
+        id: rpcId,
+        error: {
+          code: -32001,
+          message: "Unauthorized: valid 'Authorization: Bearer <token>' MCP session required.",
+        },
+      });
+    }
+
+    if (rpc.method === "tools/list") {
+      const persona = MCP_PERSONAS[session.role];
+      const allowedTools = MCP_TOOLS_CATALOG.filter((t) => persona.allowedTools.includes(t.name));
+      return res.json({
+        jsonrpc: "2.0",
+        id: rpcId,
+        result: {
+          tools: allowedTools,
+          _governance: {
+            verifiedRole: session.role,
+            sessionId: session.sessionId,
+          },
+        },
+      });
+    }
+
+    if (rpc.method === "tools/call") {
+      const toolName = String(rpc.params?.name || "");
+      const toolArgs = (rpc.params?.arguments || {}) as Record<string, unknown>;
+      const execResult = executeMcpToolCall(session, toolName, toolArgs);
+
+      return res.status(execResult.ok ? 200 : 403).json({
+        jsonrpc: "2.0",
+        id: rpcId,
+        result: {
+          isError: !execResult.ok,
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                execResult.ok ? execResult.data : { error: execResult.error },
+                null,
+                2
+              ),
+            },
+          ],
+          _governance: {
+            outcome: execResult.outcome,
+            policyRule: execResult.policyRule,
+            appliedMasks: execResult.appliedMasks,
+            verifiedRole: execResult.verifiedRole,
+            sessionId: execResult.sessionId,
+            auditId: execResult.auditEntry.id,
+            latencyMs: execResult.auditEntry.latencyMs,
+          },
+        },
+      });
+    }
+
+    if (rpc.method === "resources/list") {
+      return res.json({
+        jsonrpc: "2.0",
+        id: rpcId,
+        result: {
+          resources: [
+            {
+              uri: "semantra://catalog/governed-kpis",
+              name: "Governed ERP/EPM KPI Catalog",
+              mimeType: "application/json",
+              description: "Approved KPI formulas, grains, join paths, and sensitivity labels.",
+            },
+            {
+              uri: "semantra://catalog/approved-mappings",
+              name: "Approved Semantra Field Mappings",
+              mimeType: "application/json",
+              description: "Synced source-to-canonical mappings filtered to approved status only.",
+            },
+          ],
+        },
+      });
+    }
+
+    if (rpc.method === "resources/read") {
+      const uri = String(rpc.params?.uri || "");
+      const overview = getGatewayOverview(session.role);
+      if (uri === "semantra://catalog/governed-kpis") {
+        return res.json({
+          jsonrpc: "2.0",
+          id: rpcId,
+          result: {
+            contents: [{ uri, mimeType: "application/json", text: JSON.stringify(overview.kpis, null, 2) }],
+          },
+        });
+      }
+      if (uri === "semantra://catalog/approved-mappings") {
+        return res.json({
+          jsonrpc: "2.0",
+          id: rpcId,
+          result: {
+            contents: [{ uri, mimeType: "application/json", text: JSON.stringify(overview.syncedMappings, null, 2) }],
+          },
+        });
+      }
+      return res.status(404).json({
+        jsonrpc: "2.0",
+        id: rpcId,
+        error: { code: -32002, message: `Resource not found: ${uri}` },
+      });
+    }
+
+    return res.status(404).json({
+      jsonrpc: "2.0",
+      id: rpcId,
+      error: { code: -32601, message: `Method not found: ${rpc.method}` },
+    });
   });
 
   // Vite middleware for development vs static serve for production

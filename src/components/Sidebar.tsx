@@ -12,7 +12,8 @@ import {
   Radio,
   ArrowLeftRight,
   ChevronDown,
-  ChevronRight
+  ChevronRight,
+  Terminal
 } from 'lucide-react';
 import { SemantraCopilot } from './SemantraCopilot';
 
@@ -31,7 +32,7 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({ 
   activeTab, 
   setActiveTab, 
-  activeModelName = 'gemini-3.8-flash', 
+  activeModelName = 'gemini-4-hydrogen', 
   onOpenHelp,
   mappingCount = 5,
   lowConfidenceCount = 1,
@@ -53,7 +54,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'type_coercion', label: 'Type Coercion Studio', icon: FileCheck, description: 'Strict ISO & Numeric Casting' },
     { id: 'entity_resolution', label: 'Entity Resolution', icon: Users, description: 'Golden Records & Fuzzy Dedup' },
     { id: 'transactional_outbox', label: 'Transactional Outbox', icon: Radio, description: 'CDC Debezium & Kafka Relay' },
-    { id: 'protocol_translation', label: 'Multi-Protocol Studio', icon: ArrowLeftRight, description: 'GraphQL AST ⇄ gRPC FieldMask' }
+    { id: 'protocol_translation', label: 'Multi-Protocol Studio', icon: ArrowLeftRight, description: 'GraphQL AST ⇄ gRPC FieldMask' },
+    { id: 'mcp_gateway', label: 'MCP Gateway Studio', icon: Terminal, description: 'Governed KPI & RBAC MCP' }
   ];
 
   const isAnyStudioActive = enterpriseLabItems.some(item => item.id === activeTab);

@@ -72,10 +72,10 @@ interface SystemConfigViewProps {
 
 const PROVIDER_MODEL_PRESETS: Record<string, { id: string; name: string; desc: string }[]> = {
   gemini: [
-    { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash (Default)', desc: 'Next-gen ultra-fast, highly accurate for structured mapping, reasoning & closed-set validation' },
-    { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash', desc: 'Fast, high-fidelity structured mapping & closed-set validation' },
-    { id: 'gemini-3.1-pro', name: 'Gemini 3.1 Pro', desc: 'Deep reasoning & advanced code generation for intricate SQL/PySpark pipelines' },
-    { id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', desc: 'Enterprise frontier reasoning & reverse engineering synthesis' }
+    { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen (Default)', desc: 'Next-gen fast, accurate Gemini 4 model for structured mapping, reasoning & closed-set validation' },
+    { id: 'gemini-3.1-flash-lite', name: 'Gemini 3.1 Flash Lite', desc: 'Ultra-low latency lightweight model for rapid field categorization' },
+    { id: 'gemini-4-neon', name: 'Gemini 4 Neon (Pro)', desc: 'Complex reasoning & advanced code generation for intricate SQL/PySpark pipelines' },
+    { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', desc: 'Deep reasoning for architectural synthesis & governance auditing' }
   ],
   openai: [
     { id: 'gpt-6-astra', name: 'GPT-6 Astra (Default)', desc: '2026 flagship for deep reasoning, autonomous schema coding & complex mappings' },
@@ -171,13 +171,13 @@ const OPENAPI_ENDPOINTS: OpenAPIEndpoint[] = [
     summary: 'Bounded LLM Candidate Validation',
     description: 'Submits closed candidate pairs to the configured AI model (Gemini / OpenAI / Ollama) with JSON guardrails.',
     requestBodySample: {
-      modelConfig: { provider: "gemini", modelName: "gemini-3.8-flash" },
+      modelConfig: { provider: "gemini", modelName: "gemini-4-hydrogen" },
       candidatePairs: [
         { source: "KUNNR", target: "customer_id", sourceDesc: "Customer Number" }
       ]
     },
     responseSample: {
-      modelUsed: "gemini-3.8-flash",
+      modelUsed: "gemini-4-hydrogen",
       validatedResults: [
         {
           sourceField: "KUNNR",
@@ -251,7 +251,7 @@ const OPENAPI_ENDPOINTS: OpenAPIEndpoint[] = [
       activeOverlay: "sap_best_plus_weak_promotion_overlay.csv",
       loadedConcepts: 18,
       aiProviderStatus: "connected",
-      aiActiveModel: "gemini-3.8-flash",
+      aiActiveModel: "gemini-4-hydrogen",
       port: 3000
     }
   }

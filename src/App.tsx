@@ -17,6 +17,7 @@ import { EntityResolutionStudio } from './components/EntityResolutionStudio';
 import { TransactionalOutboxStudio } from './components/TransactionalOutboxStudio';
 import { MultiProtocolTranslationStudio } from './components/MultiProtocolTranslationStudio';
 import { HumanInTheLoopExecutionConsole } from './components/HumanInTheLoopExecutionConsole';
+import { McpGatewayStudio } from './components/McpGatewayStudio';
 
 import { 
   MappingRow, 
@@ -243,7 +244,7 @@ export default function App() {
       const saved = localStorage.getItem('semantra_ai_config_v2');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed.modelName === 'gemini-3.6-flash' || parsed.modelName === 'gemini-3.7-flash') parsed.modelName = 'gemini-3.8-flash';
+        if (parsed.modelName === 'gemini-3.6-flash' || parsed.modelName === 'gemini-3.7-flash' || parsed.modelName === 'gemini-3.8-flash') parsed.modelName = 'gemini-4-hydrogen';
         if (parsed.provider === 'lmstudio') {
           parsed.provider = 'local';
           parsed.localEngine = 'lmstudio';
@@ -259,7 +260,7 @@ export default function App() {
     } catch {}
     return {
       provider: 'gemini',
-      modelName: 'gemini-3.8-flash',
+      modelName: 'gemini-4-hydrogen',
       localEngine: 'ollama',
       temperature: 0.2,
       topP: 0.95,
@@ -917,7 +918,11 @@ export default function App() {
                 {workspaceStep === 'execution' && (
                   <HumanInTheLoopExecutionConsole 
                     activeMappings={mappings} 
-                    selectedPreset={selectedPreset} 
+                    selectedPreset={selectedPreset}
+                    parsedSourceSchema={parsedSourceSchema}
+                    parsedTargetSchema={parsedTargetSchema}
+                    isWorkspacePipelineMode={true}
+                    onPublishToCatalog={handlePublishToCatalog}
                     onReturnToWorkspace={() => setWorkspaceStep('output')}
                   />
                 )}
@@ -985,7 +990,11 @@ export default function App() {
         return (
           <HumanInTheLoopExecutionConsole 
             activeMappings={mappings} 
-            selectedPreset={selectedPreset} 
+            selectedPreset={selectedPreset}
+            parsedSourceSchema={parsedSourceSchema}
+            parsedTargetSchema={parsedTargetSchema}
+            isWorkspacePipelineMode={false}
+            onPublishToCatalog={handlePublishToCatalog}
             onReturnToWorkspace={() => { setActiveTab('workspace'); setWorkspaceStep('review'); }}
           />
         );
@@ -1004,6 +1013,15 @@ export default function App() {
 
       case 'protocol_translation':
         return <MultiProtocolTranslationStudio />;
+
+      case 'mcp_gateway':
+        return (
+          <McpGatewayStudio
+            catalogEntries={catalogEntries}
+            workspaceMappings={mappings}
+            canonicalConcepts={canonicalConcepts}
+          />
+        );
 
       default:
         return null;
