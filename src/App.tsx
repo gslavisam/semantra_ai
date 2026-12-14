@@ -18,6 +18,7 @@ import { TransactionalOutboxStudio } from './components/TransactionalOutboxStudi
 import { MultiProtocolTranslationStudio } from './components/MultiProtocolTranslationStudio';
 import { HumanInTheLoopExecutionConsole } from './components/HumanInTheLoopExecutionConsole';
 import { McpGatewayStudio } from './components/McpGatewayStudio';
+import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
 
 import { 
   MappingRow, 
@@ -1053,6 +1054,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-4">
+            <PWAInstallButton />
             {/* Active AI Model Badge */}
             <button
               onClick={() => setActiveTab('system')}
@@ -1086,6 +1088,7 @@ export default function App() {
 
       {/* Global Help Documentation Modal */}
       <HelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
+      <OfflineIndicator />
 
       {/* Reset Workspace Confirmation Modal */}
       {isResetModalOpen && (
