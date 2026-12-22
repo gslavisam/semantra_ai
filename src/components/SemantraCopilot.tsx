@@ -20,6 +20,8 @@ interface SemantraCopilotProps {
   activeBranch?: string;
   selectedPreset?: string;
   onNavigateTab?: (tab: string) => void;
+  aiProvider?: string;
+  aiModelName?: string;
 }
 
 export const SemantraCopilot: React.FC<SemantraCopilotProps> = ({
@@ -29,7 +31,9 @@ export const SemantraCopilot: React.FC<SemantraCopilotProps> = ({
   lowConfidenceCount = 1,
   activeBranch = 'main',
   selectedPreset = 'customer_sales_area',
-  onNavigateTab
+  onNavigateTab,
+  aiProvider,
+  aiModelName
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [inputQuery, setInputQuery] = useState('');
@@ -577,7 +581,9 @@ Your query seems outside our core data workbench features, or requires further d
           workspaceStep,
           mappingCount,
           lowConfidenceCount,
-          activeBranch
+          activeBranch,
+          provider: aiProvider,
+          modelName: aiModelName
         })
       });
 

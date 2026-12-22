@@ -25,10 +25,18 @@ import {
   Undo2,
   AlertOctagon,
   Copy,
-  RotateCcw
+  RotateCcw,
+  Upload
 } from 'lucide-react';
 import { MappingRow } from '../types';
 import { ParsedSchema } from './WorkspaceSetup';
+import {
+  BatchParseResult,
+  exportRowsToCsv,
+  generateSampleBatchCsv,
+  parseBatchFileContent,
+  validateBatchRows,
+} from '../utils/batchValidator';
 
 export interface BatchRecord {
   id: string;
@@ -44,6 +52,8 @@ export interface BatchRecord {
   reviewedBy?: string;
   reviewedAt?: string;
   userOverride?: string;
+  rawRow?: Record<string, string>;
+  mappedRow?: Record<string, string>;
 }
 
 interface BatchJobMeta {
@@ -384,18 +394,24 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
   const [notificationMsg, setNotificationMsg] = useState<string | null>(null);
   const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState<string>('');
+  const [uploadedBatch, setUploadedBatch] = useState<BatchParseResult | null>(null);
+  const [batchError, setBatchError] = useState<string | null>(null);
+  const batchFileInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  // Synchronize records when job or mode changes
+  // Synchronize records when job or mode changes (unless user loaded a custom batch file)
   React.useEffect(() => {
+    if (uploadedBatch) return;
     if (currentJob) {
       setRecords(currentJob.records);
       setIsCommitted(false);
       setCommitHash(null);
     }
-  }, [selectedJobIndex, isWorkspacePipelineMode, workspaceJob]);
+  }, [selectedJobIndex, isWorkspacePipelineMode, workspaceJob, uploadedBatch]);
 
   // Switch presets (used in Architecture Studios)
   const handleSelectJob = (index: number) => {
+    setUploadedBatch(null);
+    setBatchError(null);
     setSelectedJobIndex(index);
     const target = allAvailableJobs[index] || PRESET_JOBS[index];
     if (target) {
@@ -406,18 +422,119 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
     setNotificationMsg(null);
   };
 
-  // Stats calculation
-  const totalInBatch = currentJob.meta.totalVolume;
+  // Helper to run validation on uploaded CSV/JSON text
+  const processUploadedBatch = (fileName: string, content: string) => {
+    if (!activeMappings || activeMappings.length === 0) {
+      setBatchError('No active mapping rules found. Complete Workspace Setup first.');
+      return;
+    }
+    try {
+      const parsed = parseBatchFileContent(fileName, content, activeMappings);
+      if (parsed.rows.length === 0) {
+        setBatchError('The uploaded file contains no data rows.');
+        return;
+      }
+      const validated = validateBatchRows(parsed.rows, activeMappings, 5000);
+      setUploadedBatch(parsed);
+      setBatchError(null);
+      setRecords(validated);
+      setActiveFilter('all');
+      setIsCommitted(false);
+      setCommitHash(null);
+      const errCount = validated.filter(r => r.status === 'blocked').length;
+      const warnCount = validated.filter(r => r.status === 'needs_review').length;
+      const msg = `Loaded ${validated.length.toLocaleString()} rows from ${fileName}: ${validated.length - errCount - warnCount} passed, ${warnCount} warnings, ${errCount} blocked.`;
+      setAuditLogs(prev => [
+        { id: `AUD-${Date.now()}`, time: new Date().toLocaleTimeString(), msg, type: 'info' },
+        ...prev
+      ]);
+      setNotificationMsg(msg);
+      setTimeout(() => setNotificationMsg(null), 5000);
+    } catch (err) {
+      setBatchError(err instanceof Error ? err.message : 'Failed to parse batch file.');
+    }
+  };
+
+  const handleBatchFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      processUploadedBatch(file.name, text);
+    };
+    reader.onerror = () => setBatchError('Could not read the selected file.');
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleDownloadSampleCsv = () => {
+    if (!activeMappings || activeMappings.length === 0) return;
+    const csv = generateSampleBatchCsv(activeMappings);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sample_batch_${selectedPreset}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleClearBatch = () => {
+    setUploadedBatch(null);
+    setBatchError(null);
+    setRecords(currentJob ? currentJob.records : []);
+    setActiveFilter('all');
+    setIsCommitted(false);
+    setCommitHash(null);
+  };
+
+  const triggerCsvDownload = (fileName: string, csvText: string) => {
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportCleanCsv = () => {
+    const cleanRecs = records.filter(r => r.status === 'auto_matched');
+    if (cleanRecs.length === 0) return;
+    const headers = activeMappings.map(m => (m.targetField && m.targetField !== 'UNMAPPED' ? m.targetField : m.sourceField));
+    const uniqueHeaders = Array.from(new Set(headers));
+    const rows = cleanRecs.map(r => r.mappedRow || { [r.proposedCanonical]: r.sourceValue });
+    triggerCsvDownload(`clean_batch_${selectedPreset}.csv`, exportRowsToCsv(uniqueHeaders, rows));
+  };
+
+  const handleExportDlqCsv = () => {
+    const issueRecs = records.filter(r => r.status !== 'auto_matched');
+    if (issueRecs.length === 0) return;
+    const sourceHeaders = uploadedBatch?.headers || activeMappings.map(m => m.sourceField);
+    const headers = ['_row_id', '_status', '_issue_reason', ...sourceHeaders];
+    const rows = issueRecs.map(r => ({
+      _row_id: r.id,
+      _status: r.status,
+      _issue_reason: r.issueDescription,
+      ...(r.rawRow || { [r.sourceField]: r.sourceValue }),
+    }));
+    triggerCsvDownload(`dlq_exceptions_${selectedPreset}.csv`, exportRowsToCsv(headers, rows));
+  };
+
+  // Consistent real counts directly from the active execution records
+  const totalInBatch = records.length;
   const sampleCount = records.length;
   const pendingCount = records.filter(r => r.status === 'needs_review').length;
   const blockedCount = records.filter(r => r.status === 'blocked').length;
   const quarantinedCount = records.filter(r => r.status === 'quarantined').length;
   const autoMatchedCount = records.filter(r => r.status === 'auto_matched').length;
-
-  // Extrapolated volume estimates
-  const estimatedAutoPassed = Math.round(totalInBatch * 0.94);
-  const estimatedBlocked = blockedCount * 3;
-  const estimatedReview = pendingCount * 12;
+  const committableCount = Math.max(0, totalInBatch - quarantinedCount - blockedCount);
+  const compliancePct = totalInBatch > 0 ? Math.round((autoMatchedCount / totalInBatch) * 100) : 0;
 
   // Filtered rows
   const filteredRecords = useMemo(() => {
@@ -473,7 +590,7 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
 
     setRecords(prev => prev.map(r => r.id === id ? { ...r, status: 'quarantined' } : r));
 
-    const msg = `Record ${id} sent to Dead-Letter Queue (DLQ). Will not block execution of remaining ${totalInBatch - 1} records.`;
+    const msg = `Record ${id} sent to Dead-Letter Queue (DLQ). Remaining active items: ${Math.max(0, totalInBatch - quarantinedCount - 1)}.`;
     setAuditLogs(prev => [
       { id: `AUD-${Date.now()}`, time: new Date().toLocaleTimeString(), msg, type: 'quarantine' },
       ...prev
@@ -520,7 +637,7 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
         {
           id: `AUD-${Date.now()}`,
           time: new Date().toLocaleTimeString(),
-          msg: `Dry-run completed in memory. ${estimatedAutoPassed} records passed cleanly. ${pendingCount} exceptions isolated for human review. Zero target DB mutations.`,
+          msg: `Dry-run completed in memory. ${autoMatchedCount} of ${totalInBatch} items passed cleanly. ${pendingCount} awaiting review, ${blockedCount} blocked, ${quarantinedCount} quarantined.`,
           type: 'info'
         },
         ...prev
@@ -536,7 +653,7 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
     setCommitHash(generatedHash);
     setIsCommitted(true);
 
-    const msg = `BATCH COMMITTED: ${totalInBatch - quarantinedCount} verified records atomized into target ${currentJob.meta.targetCanonicalModel}. Hash: ${generatedHash}`;
+    const msg = `BATCH COMMITTED: ${committableCount} verified items prepared for ${currentJob.meta.targetCanonicalModel}. Hash: ${generatedHash}`;
     setAuditLogs(prev => [
       { id: `AUD-${Date.now()}`, time: new Date().toLocaleTimeString(), msg, type: 'info' },
       ...prev
@@ -708,7 +825,7 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
               <span>
                 {isCommitted 
                   ? 'Committed & Verified' 
-                  : `2. Approve & Commit Batch (${totalInBatch - quarantinedCount - blockedCount} Rows)`}
+                  : `2. Approve & Commit Batch (${committableCount} ${committableCount === 1 ? 'Item' : 'Items'})`}
               </span>
             </button>
 
@@ -740,6 +857,101 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
           </div>
         )}
 
+        {/* REAL BATCH FILE UPLOAD & VALIDATION PANEL */}
+        {activeMappings.length > 0 && (
+          <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Upload className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <span className="text-xs font-bold text-slate-900">
+                    Test with Real Source Batch File (.csv / .json)
+                  </span>
+                  {uploadedBatch && (
+                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-mono font-semibold truncate max-w-[260px]">
+                      {uploadedBatch.fileName} · {records.length.toLocaleString()} rows
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  {uploadedBatch
+                    ? `Matched ${uploadedBatch.matchedColumns.length}/${activeMappings.length} mapped source columns. All validation runs locally in your browser (up to 5,000 rows).`
+                    : 'Upload a multi-row source file matching the active integration to validate required keys, types, ISO codes, lengths, and duplicates.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <input
+                  ref={batchFileInputRef}
+                  type="file"
+                  accept=".csv,.json,.txt"
+                  onChange={handleBatchFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={handleDownloadSampleCsv}
+                  className="px-3 py-1.5 text-xs font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+                  title="Download a 12-row sample CSV with intentional errors for the active mapping"
+                >
+                  <Download className="w-3.5 h-3.5 text-slate-500" />
+                  <span>Sample CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => batchFileInputRef.current?.click()}
+                  className="px-3.5 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{uploadedBatch ? 'Replace Batch File' : 'Upload CSV / JSON'}</span>
+                </button>
+                {uploadedBatch && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleExportCleanCsv}
+                      disabled={autoMatchedCount === 0}
+                      className="px-3 py-1.5 text-xs font-medium bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg transition-colors disabled:opacity-40 cursor-pointer"
+                    >
+                      Clean CSV ({autoMatchedCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportDlqCsv}
+                      disabled={records.length - autoMatchedCount === 0}
+                      className="px-3 py-1.5 text-xs font-medium bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-lg transition-colors disabled:opacity-40 cursor-pointer"
+                    >
+                      DLQ CSV ({records.length - autoMatchedCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearBatch}
+                      className="px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors cursor-pointer"
+                      title="Clear uploaded batch and return to schema summary"
+                    >
+                      Clear
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {batchError && (
+              <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                {batchError}
+              </div>
+            )}
+
+            {uploadedBatch && uploadedBatch.missingColumns.length > 0 && (
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                <strong>Missing source columns ({uploadedBatch.missingColumns.length}):</strong>{' '}
+                <span className="font-mono">{uploadedBatch.missingColumns.slice(0, 8).join(', ')}</span>
+                {uploadedBatch.missingColumns.length > 8 ? ` +${uploadedBatch.missingColumns.length - 8} more` : ''}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* WORKFLOW PIPELINE PROGRESS BAR */}
         <div className="bg-slate-50 p-3.5 rounded-lg border border-slate-200">
           <div className="flex items-center justify-between text-[11px] font-mono mb-2">
@@ -748,7 +960,16 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
               EXECUTION PIPELINE STATE
             </span>
             <span className="text-slate-500">
-              Contract Compliance: <strong className="text-emerald-700">100% Validated</strong>
+              Contract Compliance:{' '}
+              {blockedCount > 0 ? (
+                <strong className="text-rose-700">{compliancePct}% ({blockedCount} Blocked)</strong>
+              ) : pendingCount > 0 ? (
+                <strong className="text-amber-700">{compliancePct}% ({pendingCount} Pending)</strong>
+              ) : quarantinedCount > 0 ? (
+                <strong className="text-purple-700">{compliancePct}% ({quarantinedCount} Quarantined)</strong>
+              ) : (
+                <strong className="text-emerald-700">{compliancePct}% Validated</strong>
+              )}
             </span>
           </div>
 
@@ -794,16 +1015,36 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
             </div>
 
             <div className={`p-2 rounded border flex items-center gap-2 ${
-              isCommitted ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-bold' : 'bg-white border-slate-200 text-slate-400'
+              isCommitted
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-bold'
+                : blockedCount > 0
+                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                : pendingCount > 0
+                ? 'bg-amber-50 border-amber-200 text-amber-800'
+                : 'bg-indigo-50 border-indigo-200 text-indigo-900'
             }`}>
               <div className={`w-5 h-5 rounded-full flex items-center justify-center font-bold text-[10px] ${
-                isCommitted ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'
+                isCommitted
+                  ? 'bg-emerald-600 text-white'
+                  : blockedCount > 0
+                  ? 'bg-rose-200 text-rose-800'
+                  : pendingCount > 0
+                  ? 'bg-amber-200 text-amber-800'
+                  : 'bg-indigo-600 text-white'
               }`}>
                 4
               </div>
               <div>
                 <p className="font-bold leading-tight">Verified Commit</p>
-                <p className="text-[10px] text-slate-500">{isCommitted ? 'Atomized to DB' : 'Pending Sign-off'}</p>
+                <p className="text-[10px] text-slate-600">
+                  {isCommitted
+                    ? 'Committed'
+                    : blockedCount > 0
+                    ? 'Resolve Blockers'
+                    : pendingCount > 0
+                    ? 'Awaiting Review'
+                    : 'Ready to Commit'}
+                </p>
               </div>
             </div>
           </div>
@@ -843,23 +1084,29 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
       {/* SUMMARY METRICS CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
-          <span className="text-[11px] font-mono text-slate-500 font-medium block">Total Batch Records</span>
+          <span className="text-[11px] font-mono text-slate-500 font-medium block">
+            {isWorkspacePipelineMode ? 'Total Evaluated Fields' : 'Total Sampled Items'}
+          </span>
           <div className="text-2xl font-extrabold text-slate-900 mt-1 font-mono">
             {totalInBatch.toLocaleString()}
           </div>
-          <span className="text-[10px] font-mono text-slate-400 mt-1 block">Full Ingestion Volume</span>
+          <span className="text-[10px] font-mono text-slate-400 mt-1 block">
+            {isWorkspacePipelineMode
+              ? 'Active Workspace Mappings'
+              : `Simulated batch: ${currentJob.meta.totalVolume.toLocaleString()}`}
+          </span>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-emerald-200/80 shadow-xs">
           <span className="text-[11px] font-mono text-emerald-700 font-semibold flex items-center gap-1">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            Auto-Mapped (100% Fit)
+            Auto-Mapped / Approved
           </span>
           <div className="text-2xl font-extrabold text-emerald-700 mt-1 font-mono">
-            {estimatedAutoPassed.toLocaleString()}
+            {autoMatchedCount.toLocaleString()}
           </div>
           <span className="text-[10px] font-mono text-emerald-600/80 mt-1 block">
-            Confidence &ge; 90% (Zero Divergence)
+            Confidence &ge; 85% or approved
           </span>
         </div>
 
@@ -913,7 +1160,7 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
               Batch Exception Resolution Grid
             </h3>
             <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-200 text-slate-700 font-medium">
-              Showing {filteredRecords.length} of {records.length} sampled items
+              Showing {Math.min(filteredRecords.length, 200)} of {filteredRecords.length} matching ({records.length} total)
             </span>
           </div>
 
@@ -988,7 +1235,7 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
                   </td>
                 </tr>
               ) : (
-                filteredRecords.map((rec) => {
+                filteredRecords.slice(0, 200).map((rec) => {
                   const isEditing = editingRecordId === rec.id;
                   return (
                     <tr key={rec.id} className="hover:bg-slate-50/80 transition-colors">

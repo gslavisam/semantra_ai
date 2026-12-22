@@ -622,14 +622,20 @@ ${mappings.map(m => {
     <div className="space-y-6 text-slate-800">
       
       {/* Top Banner Control Navigation (Excluded during PDF print) */}
-      <div className="no-print bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm text-white space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
-          <div className="flex items-center gap-2">
-            <span className="bg-indigo-600 text-white font-bold px-2.5 py-1 rounded">BA Mapping Report</span>
-            <span className="text-slate-400">Report-first overview of the current workspace result. Synthesizes signals and outcomes across Setup, Review, Decisions, Output, and the concept model into one exportable narrative artifact.</span>
+      <div className="no-print bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono font-bold text-[10px] uppercase tracking-wider px-2 py-0.5 rounded">
+                BA Mapping Report
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 max-w-2xl leading-relaxed">
+              Exportable overview synthesizing signals and outcomes across Setup, Review, Decisions, and Output.
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               onClick={() => {
                 const csvHeader = 'Source Field,Source Concept,Target Field,Target Concept,Confidence Score,Decision Status,Mapping Type,Canonical Concept Display,Transformation Rule\n';
@@ -647,35 +653,35 @@ ${mappings.map(m => {
                 a.download = `Semantra_BA_Mapping_Spec_${presetInfo.target}.csv`;
                 a.click();
               }}
-              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 border border-slate-700 cursor-pointer"
+              className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg transition-colors flex items-center gap-1.5 border border-slate-200 cursor-pointer"
               title="Download mapping spec as CSV Data Dictionary"
             >
-              <Download className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Download CSV</span>
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              <span>CSV</span>
             </button>
             <button
               onClick={handleCopyReport}
-              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 border border-slate-700 cursor-pointer"
+              className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg transition-colors flex items-center gap-1.5 border border-slate-200 cursor-pointer"
             >
-              {copiedReport ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedReport ? 'Copied Brief' : 'Copy Brief'}</span>
+              {copiedReport ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 text-slate-500" />}
+              <span>{copiedReport ? 'Copied' : 'Copy Brief'}</span>
+            </button>
+            <button
+              onClick={handleOpenCleanPrintWindow}
+              className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg transition-colors flex items-center gap-1.5 border border-slate-200 cursor-pointer"
+              title="Opens a clean document print preview window without web menus"
+            >
+              <Printer className="w-3.5 h-3.5 text-slate-500" />
+              <span>Print</span>
             </button>
             <button
               onClick={handleExportPdf}
               disabled={isGeneratingPdf}
-              className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-900 text-white text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
+              className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 shadow-xs cursor-pointer"
               title="Creates a clean, standalone PDF document without web application menus"
             >
-              <FileDown className="w-3.5 h-3.5 text-indigo-200" />
-              <span>{isGeneratingPdf ? 'Generating PDF...' : 'Create PDF Document'}</span>
-            </button>
-            <button
-              onClick={handleOpenCleanPrintWindow}
-              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 border border-slate-700 cursor-pointer"
-              title="Opens a clean document print preview window without web menus"
-            >
-              <Printer className="w-3.5 h-3.5 text-slate-300" />
-              <span>Clean Print</span>
+              <FileDown className="w-3.5 h-3.5 text-slate-200" />
+              <span>{isGeneratingPdf ? 'Generating PDF...' : 'Export PDF'}</span>
             </button>
           </div>
         </div>

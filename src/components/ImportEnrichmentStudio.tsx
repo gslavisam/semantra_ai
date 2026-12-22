@@ -279,7 +279,7 @@ export const ImportEnrichmentStudio: React.FC<ImportEnrichmentStudioProps> = ({
 
       const staged: StagedRow[] = records.map((rec, index) => {
         const rowNum = index + 1;
-        const { issues, cleanRecord, isValid } = validateDataRow(rec, activeSchema, rowNum);
+        const { issues, cleanRecord, isValid } = validateDataRow(rec, rowNum, activeSchema);
 
         const conceptId = String(
           cleanRecord.concept_id || rec.concept_id || rec.id || `item_${rowNum}`

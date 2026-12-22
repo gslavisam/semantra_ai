@@ -1084,7 +1084,7 @@ export function ContractReverseEngineeringView({
   // Load selected preset
   const handleSelectPreset = (key: 'sap_salesforce' | 'sap_servicenow' | 'workday_timeclock' | 'talend_tmap') => {
     setPresetKey(key);
-    let targetPreset = SAMPLE_SAP_SALESFORCE_CONTRACT;
+    let targetPreset: any = SAMPLE_SAP_SALESFORCE_CONTRACT;
     if (key === 'sap_servicenow') targetPreset = SAMPLE_SAP_SERVICENOW_CONTRACT;
     if (key === 'workday_timeclock') targetPreset = SAMPLE_WORKDAY_TIMECLOCK_CONTRACT;
     if (key === 'talend_tmap') {
@@ -1166,7 +1166,7 @@ export function ContractReverseEngineeringView({
           targetField: m.targetField || `target_col_${idx}`,
           targetDesc: `Talend tMap output column (${m.targetType || 'id_String'})`,
           targetType: m.targetType || 'string',
-          confidence: 'HIGH',
+          confidence: 'high',
           score: 0.94,
           signals: ['EXACT_NAME', 'CANONICAL_SYNONYM'],
           explanation: `Reverse-engineered from Talend expression: ${m.expression || 'direct column map'}`,
@@ -1197,7 +1197,7 @@ export function ContractReverseEngineeringView({
               targetField: `${tgtSys}.${cleanF}`,
               targetDesc: `Mapped target attribute in ${tgtSys}`,
               targetType: typeof sampleVal === 'number' ? 'decimal' : 'string',
-              confidence: 'HIGH',
+              confidence: 'high',
               score: 0.92,
               signals: ['EXACT_NAME', 'CANONICAL_SYNONYM'],
               explanation: `Reverse-engineered from ${sourceSystem} ↔ ${targetSystem} integration contract.`,
@@ -1210,7 +1210,7 @@ export function ContractReverseEngineeringView({
     }
 
     if (rows.length > 0) {
-      setTransferSuccessMessage(`Transferred ${rows.length} reverse-engineered field mappings into Mode 1 Mapping Pipeline!`);
+      setTransferSuccessMessage(`Transferred ${rows.length} reverse-engineered field mappings into the Tabular Pipeline!`);
       setTimeout(() => {
         onImportToWorkspace(rows, sourceSystem, targetSystem);
       }, 500);
@@ -1227,7 +1227,7 @@ export function ContractReverseEngineeringView({
       entity: can.canonicalName,
       attribute: can.attributes.join(', '),
       data_type: 'OBJECT / RECORD',
-      source: `Mode 2: ${sourceSystem} ↔ ${targetSystem}`,
+      source: `Contract RE: ${sourceSystem} ↔ ${targetSystem}`,
       usage_count: 1,
       field_context_count: can.attributes.length,
       active_overlay_entry_count: 1,
@@ -1318,7 +1318,7 @@ export function ContractReverseEngineeringView({
       // Check endpoint on disabled entity
       if (!ent.enabled && ent.urls && typeof ent.urls === 'object') {
         const urlValues = Array.isArray(ent.urls) ? ent.urls : Object.values(ent.urls);
-        if (urlValues.some(v => typeof v === 'string' && v.startsWith('http'))) {
+        if (urlValues.some((v: unknown) => typeof v === 'string' && v.startsWith('http'))) {
           alerts.push({
             id: `info_disabled_endpoint_${key}`,
             level: 'info',
@@ -1645,65 +1645,44 @@ export function ContractReverseEngineeringView({
   return (
     <div className="space-y-5 font-sans">
       {/* Top Banner & Header */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-xl p-5 border border-slate-800 shadow-md relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 text-[10px] font-mono font-bold uppercase tracking-wider flex items-center gap-1">
-                <Network className="w-3 h-3 text-indigo-400" />
-                Integration Reverse Engineering Mode
+      <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-mono font-bold uppercase tracking-wider flex items-center gap-1">
+                <Network className="w-3 h-3 text-indigo-600" />
+                Contract Reverse Engineering
               </span>
-              <span className="text-xs text-indigo-300 font-mono font-bold">{sourceSystem} ↔ {targetSystem}</span>
+              <span className="text-xs text-slate-500 font-mono font-semibold">{sourceSystem} ↔ {targetSystem}</span>
             </div>
-            <h2 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+            <h2 className="text-lg font-bold tracking-tight text-slate-900">
               Integration Contract Reverse Engineering
             </h2>
-            <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-              Deconstruct enterprise API &amp; middleware contracts (JSON/XML/OData/WSDL), perform 10-point health audits, synthesize central canonical models, and auto-generate transformation code.
+            <p className="text-sm text-slate-500 max-w-2xl leading-relaxed">
+              Deconstruct enterprise API &amp; middleware contracts (JSON/XML/OData/WSDL), perform structural health audits, synthesize canonical models, and generate transformation code.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Preset Selector Dropdown / Buttons */}
-            <div className="flex items-center bg-slate-900 border border-indigo-500/30 rounded-lg p-1 text-xs font-mono">
-              <button
-                onClick={() => handleSelectPreset('sap_salesforce')}
-                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                  presetKey === 'sap_salesforce' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-300 hover:text-white'
-                }`}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2">
+              <label htmlFor="contract-preset-select" className="text-[11px] font-mono font-semibold text-slate-500 uppercase">
+                Preset:
+              </label>
+              <select
+                id="contract-preset-select"
+                value={presetKey}
+                onChange={(e) => handleSelectPreset(e.target.value as 'sap_salesforce' | 'sap_servicenow' | 'workday_timeclock' | 'talend_tmap')}
+                className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 shadow-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 cursor-pointer"
               >
-                SAP ↔ Salesforce
-              </button>
-              <button
-                onClick={() => handleSelectPreset('sap_servicenow')}
-                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                  presetKey === 'sap_servicenow' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                SAP ↔ ServiceNow
-              </button>
-              <button
-                onClick={() => handleSelectPreset('workday_timeclock')}
-                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                  presetKey === 'workday_timeclock' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Workday ↔ TimeClock
-              </button>
-              <button
-                onClick={() => handleSelectPreset('talend_tmap')}
-                className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-                  presetKey === 'talend_tmap' ? 'bg-indigo-600 text-white font-bold' : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                Talend tMap XML
-              </button>
+                <option value="sap_salesforce">SAP ↔ Salesforce</option>
+                <option value="sap_servicenow">SAP ↔ ServiceNow</option>
+                <option value="workday_timeclock">Workday ↔ TimeClock</option>
+                <option value="talend_tmap">Talend tMap XML</option>
+              </select>
             </div>
 
-            <label className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg border border-slate-700 transition-all flex items-center gap-1.5 cursor-pointer">
-              <Upload className="w-3.5 h-3.5 text-slate-400" />
+            <label className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs">
+              <Upload className="w-3.5 h-3.5 text-slate-300" />
               <span>Upload Contract</span>
               <input type="file" accept=".json,.xml,.yaml,.yml" onChange={handleFileUpload} className="hidden" />
             </label>
@@ -1715,16 +1694,16 @@ export function ContractReverseEngineeringView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT VERTICAL PIPELINE STEPPER */}
         <div className="lg:col-span-4 xl:col-span-3 space-y-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-3">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <GitBranch className="w-4 h-4 text-indigo-400" />
-                <span className="text-xs font-bold text-white uppercase tracking-wider font-mono">
+                <GitBranch className="w-4 h-4 text-indigo-600" />
+                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider font-mono">
                   Pipeline Steps
                 </span>
               </div>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-indigo-950 text-indigo-300 border border-indigo-500/30 rounded">
-                WF-13 Engine
+              <span className="text-[10px] font-mono font-semibold px-2 py-0.5 bg-slate-100 text-slate-600 border border-slate-200 rounded">
+                7 Steps
               </span>
             </div>
 
@@ -1737,7 +1716,7 @@ export function ContractReverseEngineeringView({
                   sub: 'Structural health & null ratios',
                   icon: ShieldCheck, 
                   badge: `${audit.score}% Score`,
-                  badgeColor: audit.score >= 80 ? 'bg-emerald-950 text-emerald-300 border-emerald-500/30' : 'bg-amber-950 text-amber-300 border-amber-500/30'
+                  badgeColor: audit.score >= 80 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'
                 },
                 { 
                   id: 'deconstruction', 
@@ -1746,7 +1725,7 @@ export function ContractReverseEngineeringView({
                   sub: 'Entity & leaf pair matching',
                   icon: Network, 
                   badge: `${entitiesList.length} Entities`,
-                  badgeColor: 'bg-indigo-950 text-indigo-300 border-indigo-500/30'
+                  badgeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200'
                 },
                 { 
                   id: 'smart_graph', 
@@ -1755,7 +1734,7 @@ export function ContractReverseEngineeringView({
                   sub: 'FK & cardinality discovery',
                   icon: GitBranch, 
                   badge: `${smartArtifacts.relationships.length} Relations`,
-                  badgeColor: 'bg-cyan-950 text-cyan-300 border-cyan-500/30'
+                  badgeColor: 'bg-cyan-50 text-cyan-700 border-cyan-200'
                 },
                 { 
                   id: 'assertions_sync', 
@@ -1764,7 +1743,7 @@ export function ContractReverseEngineeringView({
                   sub: 'Data quality invariants',
                   icon: Shield, 
                   badge: `${constraintsList.filter(c => c.isSyncedToAssertion).length} Invariants`,
-                  badgeColor: 'bg-amber-950 text-amber-300 border-amber-500/30'
+                  badgeColor: 'bg-amber-50 text-amber-700 border-amber-200'
                 },
                 { 
                   id: 'canonical_synthesis', 
@@ -1773,7 +1752,7 @@ export function ContractReverseEngineeringView({
                   sub: 'JSON Schema domain models',
                   icon: Layers, 
                   badge: `${getCanonicalProposals().length} Models`,
-                  badgeColor: 'bg-purple-950 text-purple-300 border-purple-500/30'
+                  badgeColor: 'bg-purple-50 text-purple-700 border-purple-200'
                 },
                 { 
                   id: 'refine_export', 
@@ -1782,7 +1761,7 @@ export function ContractReverseEngineeringView({
                   sub: 'SQL DDL & middleware code',
                   icon: Code, 
                   badge: 'JSON / Code',
-                  badgeColor: 'bg-blue-950 text-blue-300 border-blue-500/30'
+                  badgeColor: 'bg-blue-50 text-blue-700 border-blue-200'
                 },
                 { 
                   id: 'architecture_docs', 
@@ -1791,10 +1770,9 @@ export function ContractReverseEngineeringView({
                   sub: 'Entity graphs & executive PDF',
                   icon: FileText, 
                   badge: 'Diagram & BA',
-                  badgeColor: 'bg-emerald-950 text-emerald-300 border-emerald-500/30'
+                  badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200'
                 }
-              ].map((step, idx, arr) => {
-                const Icon = step.icon;
+              ].map((step) => {
                 const isCurrent = activeStep === step.id;
                 
                 return (
@@ -1803,15 +1781,15 @@ export function ContractReverseEngineeringView({
                     onClick={() => setActiveStep(step.id as ReverseEngineeringStep)}
                     className={`w-full text-left p-3 rounded-lg transition-all cursor-pointer flex items-start gap-3 relative group ${
                       isCurrent
-                        ? 'bg-indigo-600/15 border border-indigo-500/50 shadow-xs'
-                        : 'hover:bg-slate-800/70 border border-transparent text-slate-400 hover:text-slate-200'
+                        ? 'bg-indigo-50/70 border border-indigo-200 shadow-xs'
+                        : 'hover:bg-slate-50 border border-transparent text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     {/* Left Step Circle Number */}
                     <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold font-mono shrink-0 transition-colors ${
                       isCurrent
-                        ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-400/40'
-                        : 'bg-slate-800 text-slate-400 group-hover:bg-slate-700 group-hover:text-slate-200'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-600 group-hover:bg-slate-200'
                     }`}>
                       {step.stepNum}
                     </div>
@@ -1819,17 +1797,17 @@ export function ContractReverseEngineeringView({
                     {/* Step Title, Subtitle & Badge */}
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex items-center justify-between gap-1">
-                        <span className={`text-xs font-bold truncate ${
-                          isCurrent ? 'text-white' : 'text-slate-300 group-hover:text-white'
+                        <span className={`text-xs font-semibold truncate ${
+                          isCurrent ? 'text-slate-900 font-bold' : 'text-slate-700 group-hover:text-slate-900'
                         }`}>
                           {step.title}
                         </span>
                       </div>
-                      <p className="text-[10px] text-slate-400 truncate leading-tight">
+                      <p className="text-[10px] text-slate-500 truncate leading-tight">
                         {step.sub}
                       </p>
                       <div className="pt-0.5">
-                        <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${step.badgeColor}`}>
+                        <span className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold border ${step.badgeColor}`}>
                           {step.badge}
                         </span>
                       </div>
@@ -1841,40 +1819,40 @@ export function ContractReverseEngineeringView({
           </div>
 
           {/* Quick Context Summary Card in Sidebar */}
-          <div className="bg-slate-900/60 border border-slate-800/80 rounded-xl p-4 space-y-2 text-xs font-mono">
-            <div className="flex justify-between items-center text-slate-400 text-[11px]">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2 text-xs font-mono shadow-xs">
+            <div className="flex justify-between items-center text-slate-500 text-[11px]">
               <span>Active Contract:</span>
-              <strong className="text-indigo-300 uppercase">{contractObj.name || presetKey}</strong>
+              <strong className="text-slate-900 uppercase truncate max-w-[140px]">{contractObj.name || presetKey}</strong>
             </div>
-            <div className="flex justify-between items-center text-slate-400 text-[11px]">
+            <div className="flex justify-between items-center text-slate-500 text-[11px]">
               <span>Health Score:</span>
-              <strong className={audit.score >= 80 ? 'text-emerald-400' : 'text-amber-400'}>{audit.score}%</strong>
+              <strong className={audit.score >= 80 ? 'text-emerald-700' : 'text-amber-700'}>{audit.score}%</strong>
             </div>
-            <div className="flex justify-between items-center text-slate-400 text-[11px]">
+            <div className="flex justify-between items-center text-slate-500 text-[11px]">
               <span>Extracted Entities:</span>
-              <strong className="text-slate-200">{entitiesList.length}</strong>
+              <strong className="text-slate-900">{entitiesList.length}</strong>
             </div>
-            <div className="flex justify-between items-center text-slate-400 text-[11px]">
+            <div className="flex justify-between items-center text-slate-500 text-[11px]">
               <span>Inferred Relations:</span>
-              <strong className="text-cyan-400">{smartArtifacts.relationships.length} FKs</strong>
+              <strong className="text-indigo-700">{smartArtifacts.relationships.length} FKs</strong>
             </div>
           </div>
 
-          {/* Mode 1 Cross-Workbench Bridge Card in Sidebar */}
-          <div className="bg-gradient-to-br from-indigo-950/80 to-slate-900 border border-indigo-500/40 rounded-xl p-4 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold text-indigo-200 font-mono">
-              <ArrowRight className="w-4 h-4 text-emerald-400" />
-              <span>Bridge to Mode 1 Pipeline</span>
+          {/* Tabular Pipeline Bridge Card in Sidebar */}
+          <div className="bg-indigo-50/50 border border-indigo-200 rounded-xl p-4 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-indigo-900 font-mono">
+              <ArrowRight className="w-4 h-4 text-indigo-600" />
+              <span>Send to Tabular Pipeline</span>
             </div>
-            <p className="text-[11px] text-slate-300 leading-relaxed font-sans">
-              Transfer reverse-engineered entities and fields into Semantra's Mode 1 Mapping Workbench for Trust Review, Golden Master benchmarks &amp; dbt/PySpark generation.
+            <p className="text-[11px] text-slate-600 leading-relaxed font-sans">
+              Transfer reverse-engineered entities and fields into the Tabular &amp; Schemas workflow for Trust Review, Golden Master benchmarks &amp; dbt/PySpark generation.
             </p>
             <button
               onClick={handleExportToMode1Pipeline}
-              className="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-500 text-white font-mono text-xs font-semibold rounded-lg shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
+              className="w-full py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-xs flex items-center justify-center gap-2 cursor-pointer transition-colors"
             >
-              <Layers className="w-3.5 h-3.5 text-indigo-200" />
-              <span>Load into Mode 1 Pipeline</span>
+              <Layers className="w-3.5 h-3.5 text-indigo-100" />
+              <span>Load into Tabular Pipeline</span>
             </button>
           </div>
         </div>
@@ -1882,14 +1860,14 @@ export function ContractReverseEngineeringView({
         {/* RIGHT MAIN WORKSPACE CONTENT */}
         <div className="lg:col-span-8 xl:col-span-9 min-w-0 space-y-6">
 
-          {/* Transfer to Mode 1 Success Banner */}
+          {/* Transfer Success Banner */}
           {transferSuccessMessage && (
-            <div className="p-3.5 bg-emerald-950/80 border border-emerald-700/80 rounded-xl flex items-center justify-between text-xs font-mono text-emerald-300 shadow-sm animate-fade-in">
+            <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-xs font-medium text-emerald-800 shadow-xs animate-fade-in">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>{transferSuccessMessage}</span>
               </div>
-              <span className="text-[10px] text-emerald-400/80">Switching to Mode 1 Review...</span>
+              <span className="text-[10px] text-emerald-700 font-semibold">Switching to Trust Review...</span>
             </div>
           )}
 
@@ -2163,10 +2141,10 @@ export function ContractReverseEngineeringView({
                 <button
                   onClick={handleExportToMode1Pipeline}
                   className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold font-mono flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors shrink-0"
-                  title="Transfer reverse-engineered entity fields into Mode 1 Mapping Pipeline"
+                  title="Transfer reverse-engineered entity fields into the Tabular Mapping Pipeline"
                 >
-                  <Layers className="w-3.5 h-3.5 text-indigo-200" />
-                  <span>Transfer to Mode 1</span>
+                  <Layers className="w-3.5 h-3.5 text-indigo-100" />
+                  <span>Send to Tabular Pipeline</span>
                 </button>
               </div>
             </div>
@@ -2279,7 +2257,7 @@ export function ContractReverseEngineeringView({
                 <ShieldCheck className="w-4 h-4 text-indigo-600" />
               </div>
               <div className="text-2xl font-bold text-slate-900 mt-1 font-mono">
-                {(smartArtifacts.relationships.reduce((acc, r) => acc + r.confidence, 0) / (smartArtifacts.relationships.length || 1) * 100).toFixed(0)}%
+                {(smartArtifacts.relationships.reduce((acc, r) => acc + (r.confidence ?? 0), 0) / (smartArtifacts.relationships.length || 1) * 100).toFixed(0)}%
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">Automated heuristic accuracy</p>
             </div>
@@ -2317,10 +2295,10 @@ export function ContractReverseEngineeringView({
               {smartArtifacts.relationships
                 .filter(r => 
                   !relationshipSearch || 
-                  r.sourceEntity.toLowerCase().includes(relationshipSearch.toLowerCase()) ||
-                  r.targetEntity.toLowerCase().includes(relationshipSearch.toLowerCase()) ||
-                  r.sourceField.toLowerCase().includes(relationshipSearch.toLowerCase()) ||
-                  r.targetField.toLowerCase().includes(relationshipSearch.toLowerCase())
+                  (r.sourceEntity || '').toLowerCase().includes(relationshipSearch.toLowerCase()) ||
+                  (r.targetEntity || '').toLowerCase().includes(relationshipSearch.toLowerCase()) ||
+                  (r.sourceField || '').toLowerCase().includes(relationshipSearch.toLowerCase()) ||
+                  (r.targetField || '').toLowerCase().includes(relationshipSearch.toLowerCase())
                 )
                 .map((rel) => (
                   <div
@@ -2351,7 +2329,7 @@ export function ContractReverseEngineeringView({
                           ON DELETE {rel.onDeleteAction || 'RESTRICT'}
                         </span>
                         <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 font-mono font-bold text-[10px] rounded">
-                          {(rel.confidence * 100).toFixed(0)}% Conf
+                          {((rel.confidence ?? 0) * 100).toFixed(0)}% Conf
                         </span>
                       </div>
                     </div>

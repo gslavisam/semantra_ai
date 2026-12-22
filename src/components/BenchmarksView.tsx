@@ -1131,7 +1131,7 @@ export const BenchmarksView: React.FC<BenchmarksViewProps> = ({
                               ? 'bg-emerald-100 text-emerald-800'
                               : 'bg-amber-100 text-amber-800'
                           }`}>
-                            {selectedTestCase.status === 'PASSED' ? '✅ PASSED' : '⚠️ RUN REQUIRED'}
+                            {selectedTestCase.status === 'PASSED' ? 'PASSED' : 'RUN REQUIRED'}
                           </span>
                         </div>
 

@@ -266,6 +266,13 @@ export const SystemConfigView: React.FC<SystemConfigViewProps> = ({
   const [activeTab, setActiveTab] = useState<'models' | 'security' | 'mtls_hsm' | 'openapi' | 'enterprise_shield'>('models');
   const [testState, setTestState] = useState<'idle' | 'testing' | 'success' | 'error'>('idle');
   const [testOutput, setTestOutput] = useState<string | null>(null);
+  const [serverSecrets, setServerSecrets] = useState<{
+    hasGeminiKey: boolean;
+    hasAnthropicKey: boolean;
+    anthropicModel: string | null;
+    hasOpenAIKey: boolean;
+  } | null>(null);
+  const [isLoadingSecrets, setIsLoadingSecrets] = useState<boolean>(false);
 
   // Local fallback state for Enterprise Features if not provided via props
   const [localEnterpriseFeatures, setLocalEnterpriseFeatures] = useState<EnterpriseFeaturesConfig>(() => ({
@@ -750,6 +757,34 @@ export const SystemConfigView: React.FC<SystemConfigViewProps> = ({
     return () => unsubscribe();
   }, []);
 
+  // Fetch server-side Secrets status (booleans & non-secret model name only)
+  const refreshServerSecrets = async () => {
+    setIsLoadingSecrets(true);
+    try {
+      const res = await fetch('/api/health');
+      if (res.ok) {
+        const data = await res.json();
+        setServerSecrets({
+          hasGeminiKey: Boolean(data.hasGeminiKey),
+          hasAnthropicKey: Boolean(data.hasAnthropicKey),
+          anthropicModel: typeof data.anthropicModel === 'string' && data.anthropicModel ? data.anthropicModel : null,
+          hasOpenAIKey: Boolean(data.hasOpenAIKey),
+        });
+        if (data.circuitBreaker) {
+          setCbMetrics(data.circuitBreaker);
+        }
+      }
+    } catch (e) {
+      console.warn('Server health check:', e);
+    } finally {
+      setIsLoadingSecrets(false);
+    }
+  };
+
+  useEffect(() => {
+    refreshServerSecrets();
+  }, []);
+
   // Fetch backend circuit breaker status on load
   const refreshBackendBreaker = async () => {
     try {
@@ -802,7 +837,10 @@ export const SystemConfigView: React.FC<SystemConfigViewProps> = ({
   const handleProviderChange = (provider: AIProvider) => {
     const key = (provider === 'lmstudio' || provider === 'ollama') ? 'local' : provider;
     const presets = PROVIDER_MODEL_PRESETS[key] || PROVIDER_MODEL_PRESETS['local'];
-    const defaultModel = presets[0]?.id || 'custom-model';
+    let defaultModel = presets[0]?.id || 'custom-model';
+    if (provider === 'anthropic' && serverSecrets?.anthropicModel) {
+      defaultModel = serverSecrets.anthropicModel;
+    }
     let defaultBaseUrl = '';
     let localEngine = aiConfig.localEngine || 'ollama';
 
@@ -835,26 +873,68 @@ export const SystemConfigView: React.FC<SystemConfigViewProps> = ({
     }));
   };
 
-  // Test AI Model Ping / Connection
-  const handleTestConnection = () => {
+  // Real server-side AI Model Ping / Connection Test (no API key ever sent from browser)
+  const handleTestConnection = async () => {
     setTestState('testing');
     setTestOutput(null);
 
-    setTimeout(() => {
-      setTestState('success');
+    if (aiConfig.provider !== 'gemini' && aiConfig.provider !== 'anthropic') {
+      setTestState('error');
       setTestOutput(
         JSON.stringify({
-          status: '200 OK',
+          ok: false,
           provider: aiConfig.provider,
-          model: aiConfig.modelName,
-          circuitBreaker: cbMetrics.state,
-          latencyMs: 142,
-          guardrailsActive: aiConfig.enableGuardrails,
-          piiProtected: true,
-          testResponse: `[${aiConfig.modelName}] Semantra bounded AI validation online with active PII shield.`
+          error: `Live server-side ping is currently wired for 'gemini' and 'anthropic' server Secrets. Selected provider '${aiConfig.provider}' is not invoked directly from the browser for security reasons.`
         }, null, 2)
       );
-    }, 1200);
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/ai/test-connection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: aiConfig.provider,
+          modelName: aiConfig.modelName,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setTestState('success');
+        setTestOutput(
+          JSON.stringify({
+            status: '200 OK',
+            provider: data.provider,
+            model: data.model,
+            latencyMs: data.latencyMs,
+            circuitBreaker: cbMetrics.state,
+            guardrailsActive: aiConfig.enableGuardrails,
+            piiProtected: true,
+            testResponse: data.reply,
+          }, null, 2)
+        );
+      } else {
+        setTestState('error');
+        setTestOutput(
+          JSON.stringify({
+            ok: false,
+            status: res.status,
+            provider: data.provider || aiConfig.provider,
+            error: data.error || 'Connection test failed.',
+          }, null, 2)
+        );
+      }
+    } catch (err: any) {
+      setTestState('error');
+      setTestOutput(
+        JSON.stringify({
+          ok: false,
+          provider: aiConfig.provider,
+          error: err?.message || 'Network error while reaching /api/ai/test-connection.',
+        }, null, 2)
+      );
+    }
   };
 
   // Execute interactive OpenAPI endpoint request simulator
@@ -1052,7 +1132,7 @@ paths:
                 System Governance &amp; Controls
               </span>
               <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-mono">
-                Semantra Core v2.4
+                Semantra Core v2.0
               </span>
             </div>
             <h2 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -1312,56 +1392,73 @@ paths:
                   </div>
                 )}
 
-                {/* OpenAI API Key input */}
-                {aiConfig.provider === 'openai' && (
-                  <div className="space-y-1.5 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                {/* Read-only Server-Side Secrets Status (API keys are never entered or stored in the browser) */}
+                <div className="space-y-2.5 bg-slate-50 p-3.5 rounded-lg border border-slate-200">
+                  <div className="flex items-center justify-between gap-2">
                     <label className="text-xs font-semibold text-slate-700 font-sans flex items-center gap-1.5">
-                      <Key className="w-3.5 h-3.5 text-slate-500" />
-                      OpenAI API Secret Key
+                      <Lock className="w-3.5 h-3.5 text-emerald-600" />
+                      Server-Side Secrets Status
                     </label>
-                    <input
-                      type="password"
-                      value={aiConfig.apiKey || ''}
-                      onChange={(e) => setAiConfig(prev => ({ ...prev, apiKey: e.target.value }))}
-                      placeholder="sk-..."
-                      className="w-full text-xs font-mono border border-slate-200 rounded-lg p-2 bg-white text-slate-800"
-                    />
+                    <button
+                      type="button"
+                      onClick={refreshServerSecrets}
+                      disabled={isLoadingSecrets}
+                      className="text-[10px] font-medium text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${isLoadingSecrets ? 'animate-spin' : ''}`} />
+                      Refresh
+                    </button>
                   </div>
-                )}
 
-                {/* Anthropic Claude API Key input */}
-                {aiConfig.provider === 'anthropic' && (
-                  <div className="space-y-1.5 bg-slate-50 p-3 rounded-lg border border-slate-200">
-                    <label className="text-xs font-semibold text-slate-700 font-sans flex items-center gap-1.5">
-                      <Key className="w-3.5 h-3.5 text-slate-500" />
-                      Anthropic API Secret Key
-                    </label>
-                    <input
-                      type="password"
-                      value={aiConfig.apiKey || ''}
-                      onChange={(e) => setAiConfig(prev => ({ ...prev, apiKey: e.target.value }))}
-                      placeholder="sk-ant-..."
-                      className="w-full text-xs font-mono border border-slate-200 rounded-lg p-2 bg-white text-slate-800"
-                    />
-                  </div>
-                )}
+                  <div className="grid grid-cols-1 gap-1.5 text-[11px] font-mono">
+                    <div className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-slate-200/80">
+                      <span className="text-slate-600">GEMINI_API_KEY</span>
+                      <span className={`font-semibold flex items-center gap-1 ${serverSecrets?.hasGeminiKey ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {serverSecrets?.hasGeminiKey ? (
+                          <><CheckCircle2 className="w-3 h-3" /> Configured</>
+                        ) : (
+                          <><AlertCircle className="w-3 h-3" /> Not configured</>
+                        )}
+                      </span>
+                    </div>
 
-                {/* Custom API Key input (Optional) */}
-                {aiConfig.provider === 'custom' && (
-                  <div className="space-y-1.5 bg-slate-50 p-3 rounded-lg border border-slate-200">
-                    <label className="text-xs font-semibold text-slate-700 font-sans flex items-center gap-1.5">
-                      <Key className="w-3.5 h-3.5 text-slate-500" />
-                      Gateway Secret Key / Token (Optional)
-                    </label>
-                    <input
-                      type="password"
-                      value={aiConfig.apiKey || ''}
-                      onChange={(e) => setAiConfig(prev => ({ ...prev, apiKey: e.target.value }))}
-                      placeholder="Bearer token or API key..."
-                      className="w-full text-xs font-mono border border-slate-200 rounded-lg p-2 bg-white text-slate-800"
-                    />
+                    <div className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-slate-200/80">
+                      <span className="text-slate-600">ANTHROPIC_API_KEY</span>
+                      <span className={`font-semibold flex items-center gap-1 ${serverSecrets?.hasAnthropicKey ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        {serverSecrets?.hasAnthropicKey ? (
+                          <><CheckCircle2 className="w-3 h-3" /> Configured</>
+                        ) : (
+                          <><AlertCircle className="w-3 h-3" /> Not configured</>
+                        )}
+                      </span>
+                    </div>
+
+                    {serverSecrets?.anthropicModel && (
+                      <div className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-slate-200/80">
+                        <span className="text-slate-600">ANTHROPIC_MODEL</span>
+                        <span className="font-semibold text-indigo-700 truncate max-w-[200px]" title={serverSecrets.anthropicModel}>
+                          {serverSecrets.anthropicModel}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between bg-white px-2.5 py-1.5 rounded border border-slate-200/80">
+                      <span className="text-slate-600">OPENAI_API_KEY</span>
+                      <span className={`font-semibold flex items-center gap-1 ${serverSecrets?.hasOpenAIKey ? 'text-emerald-700' : 'text-slate-400'}`}>
+                        {serverSecrets?.hasOpenAIKey ? (
+                          <><CheckCircle2 className="w-3 h-3" /> Configured</>
+                        ) : (
+                          <>Not configured</>
+                        )}
+                      </span>
+                    </div>
                   </div>
-                )}
+
+                  <p className="text-[10px] text-slate-500 font-sans leading-relaxed">
+                    API keys are never entered in the UI or stored in browser memory. Manage credentials exclusively in{' '}
+                    <span className="font-semibold text-slate-700">Settings &gt; Secrets</span> (server environment).
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -1470,7 +1567,11 @@ paths:
                 </button>
 
                 {testOutput && (
-                  <div className="mt-3 p-3 bg-slate-950 text-emerald-400 font-mono text-[11px] rounded-lg border border-slate-800 overflow-x-auto">
+                  <div className={`mt-3 p-3 bg-slate-950 font-mono text-[11px] rounded-lg border overflow-x-auto ${
+                    testState === 'error'
+                      ? 'text-rose-400 border-rose-800/70'
+                      : 'text-emerald-400 border-slate-800'
+                  }`}>
                     <pre>{testOutput}</pre>
                   </div>
                 )}
@@ -2223,7 +2324,7 @@ paths:
                   {/* Failure Message */}
                   {zeroTrustSimResult.overallStatus !== '200_ACCEPTED_AND_SEALED' && (
                     <div className="p-3 bg-white border border-rose-200 rounded-lg text-xs font-mono text-rose-700 space-y-1">
-                      <div className="font-bold">⚠️ Access Control Violation:</div>
+                      <div className="font-bold">Access Control Violation:</div>
                       <div>{zeroTrustSimResult.step1_mtls.error || zeroTrustSimResult.step2_abac.error}</div>
                     </div>
                   )}
@@ -2240,7 +2341,7 @@ paths:
                           <div className="flex flex-wrap gap-1.5">
                             {zeroTrustSimResult.step2_abac.redactedFields.map(f => (
                               <span key={f} className="px-2 py-0.5 bg-amber-200/80 text-amber-900 font-bold text-[10px] rounded border border-amber-300">
-                                🔒 {f} ➔ [REDACTED_BY_ABAC_POLICY]
+                                {f} → [REDACTED_BY_ABAC_POLICY]
                               </span>
                             ))}
                           </div>

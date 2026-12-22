@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { WorkspaceSetup, ParsedSchema, IngestFileContentType, CompanionColMapping } from './components/WorkspaceSetup';
 import { WorkspaceReview } from './components/WorkspaceReview';
@@ -107,6 +107,21 @@ const LOCAL_STORAGE_KEY_PROPOSALS = 'semantra_proposals_v2';
 const LOCAL_STORAGE_KEY_PRESET = 'semantra_preset_v2';
 const LOCAL_STORAGE_KEY_STEP = 'semantra_step_v2';
 const LOCAL_STORAGE_KEY_TAB = 'semantra_tab_v2';
+
+const TAB_LABELS: Record<string, string> = {
+  workspace: 'Workspace',
+  catalog: 'Catalog',
+  benchmarks: 'Benchmarks',
+  admin: 'Governance',
+  mcp_gateway: 'MCP Gateway',
+  system: 'AI & System Settings',
+  hitl_execution: 'HITL Execution Console',
+  schema_drift: 'Schema Drift Studio',
+  type_coercion: 'Type Coercion Studio',
+  entity_resolution: 'Entity Resolution',
+  transactional_outbox: 'Transactional Outbox',
+  protocol_translation: 'Multi-Protocol Studio',
+};
 
 // Helper to generate dynamic LLM decision proposals from active mappings
 export function generateProposalsFromMappings(rows: MappingRow[]): DecisionProposal[] {
@@ -256,6 +271,8 @@ export default function App() {
         if (parsed.provider === 'local' && !parsed.localEngine) {
           parsed.localEngine = 'ollama';
         }
+        // Strictly strip any legacy client-side apiKey from cached browser storage
+        delete parsed.apiKey;
         return parsed;
       }
     } catch {}
@@ -271,6 +288,14 @@ export default function App() {
       isCustomModel: false
     };
   });
+
+  useEffect(() => {
+    try {
+      const sanitizedConfig = { ...aiConfig } as Record<string, unknown>;
+      delete sanitizedConfig.apiKey;
+      localStorage.setItem('semantra_ai_config_v2', JSON.stringify(sanitizedConfig));
+    } catch {}
+  }, [aiConfig]);
 
   // Optional Enterprise Features (Anomaly Shield & Semantic Vector Cache)
   const [enterpriseFeatures, setEnterpriseFeatures] = useState<EnterpriseFeaturesConfig>(() => {
@@ -549,9 +574,12 @@ export default function App() {
       ? `Custom Integration - ${firstField} (${mappings.length} Attributes)`
       : `${selectedPreset.replace(/_/g, ' ').toUpperCase()} Golden Baseline`;
 
-    // Calculate actual fit score based on workspace mapping confidence or default high confidence
-    const avgConfidence = mappings.length > 0 
-      ? mappings.reduce((acc, m) => acc + (m.confidence || 0.95), 0) / mappings.length 
+    // Calculate actual fit score based on numeric mapping score (falling back to confidence tier)
+    const avgConfidence = mappings.length > 0
+      ? mappings.reduce((acc, m) => {
+          const fallbackScore = m.confidence === 'high' ? 0.96 : m.confidence === 'medium' ? 0.72 : 0.45;
+          return acc + (typeof m.score === 'number' && !Number.isNaN(m.score) ? m.score : fallbackScore);
+        }, 0) / mappings.length
       : 0.96;
     
     const fitScorePct = Math.min(100, Math.max(1, Math.round(avgConfidence <= 1 ? avgConfidence * 100 : avgConfidence)));
@@ -629,9 +657,10 @@ export default function App() {
         seededRows = [...GENERIC_ACCOUNT_MASTER_MAPPINGS];
       }
 
-      // Ensure auto-accepted status for score >= 0.85
+      // Ensure auto-accepted status for score >= 0.85 while preserving originalScore
       seededRows = seededRows.map(row => ({
         ...row,
+        originalScore: row.originalScore ?? row.score,
         decisionStatus: row.decisionStatus || (row.score >= 0.85 ? 'accepted' : 'needs_review'),
         isApproved: row.isApproved !== undefined ? row.isApproved : (row.score >= 0.85)
       }));
@@ -728,10 +757,10 @@ export default function App() {
       case 'workspace':
         return (
           <div className="space-y-6">
-            {/* Top Workspace Integration Engine Mode Selector Bar */}
+            {/* Top Workspace Workflow Type Selector Bar */}
             <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-mono font-bold text-slate-400 uppercase tracking-wider">Workspace Integration Mode:</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs font-mono font-bold text-slate-400 uppercase tracking-wider">Workflow Type:</span>
                 <div className="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200 text-xs font-medium">
                   <button
                     onClick={() => setWorkspaceMode('standard')}
@@ -742,7 +771,7 @@ export default function App() {
                     }`}
                   >
                     <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Mode 1: Standard Integration (Tabular &amp; Schemas)</span>
+                    <span>Tabular &amp; Schemas</span>
                   </button>
                   <button
                     onClick={() => setWorkspaceMode('reverse_engineering')}
@@ -753,15 +782,15 @@ export default function App() {
                     }`}
                   >
                     <Network className="w-3.5 h-3.5 text-indigo-200" />
-                    <span>Mode 2: Contract Reverse Engineering</span>
+                    <span>Contract Reverse Engineering</span>
                   </button>
                 </div>
               </div>
 
               <span className="text-[11px] font-mono text-slate-400 self-end md:self-auto">
                 {workspaceMode === 'standard' 
-                  ? 'Tabular Datasets & Data Dictionaries' 
-                  : 'Middleware JSON/XML Integration Contracts'}
+                  ? 'CSV / Excel / Schema Dictionaries' 
+                  : 'Middleware JSON / XML / OData Contracts'}
               </span>
             </div>
 
@@ -784,35 +813,48 @@ export default function App() {
 
                     {/* Sub-navigation buttons */}
                     <div className="flex flex-wrap items-center gap-1">
-                      {[
-                        { id: 'setup', label: '1. Ingest Setup', icon: Layers, enabled: true },
-                        { id: 'review', label: '2. Trust Review', icon: Eye, enabled: mappings.length > 0 },
-                        { id: 'decisions', label: '3. Active Decisions', icon: Sliders, enabled: mappings.length > 0 },
-                        { id: 'output', label: '4. Code Output', icon: FileCode2, enabled: mappings.length > 0 },
-                        { id: 'ba_report', label: '5. BA Report', icon: FileText, enabled: mappings.length > 0 },
-                        { id: 'execution', label: '6. HITL Execution', icon: ShieldCheck, enabled: mappings.length > 0 }
-                      ].map((step) => {
-                        const Icon = step.icon;
-                        const isCurrent = workspaceStep === step.id;
-                        const canNavigate = step.enabled;
-                        return (
-                          <button
-                            key={step.id}
-                            onClick={() => canNavigate && setWorkspaceStep(step.id as any)}
-                            disabled={!canNavigate}
-                            className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                              isCurrent 
-                                ? 'bg-slate-900 text-white shadow-sm' 
-                                : canNavigate 
-                                ? 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900' 
-                                : 'text-slate-300 cursor-not-allowed'
-                            }`}
-                          >
-                            <Icon className="w-3.5 h-3.5" />
-                            <span>{step.label}</span>
-                          </button>
-                        );
-                      })}
+                      {(() => {
+                        const pendingApprovalCount = mappings.filter(m => !m.isApproved).length;
+                        return [
+                          { id: 'setup', label: '1. Ingest Setup', icon: Layers, enabled: true, badge: 0 },
+                          { id: 'review', label: '2. Trust Review', icon: Eye, enabled: mappings.length > 0, badge: 0 },
+                          { id: 'decisions', label: '3. Active Decisions', icon: Sliders, enabled: mappings.length > 0, badge: pendingApprovalCount },
+                          { id: 'output', label: '4. Code Output', icon: FileCode2, enabled: mappings.length > 0, badge: 0 },
+                          { id: 'ba_report', label: '5. BA Report', icon: FileText, enabled: mappings.length > 0, badge: 0 },
+                          { id: 'execution', label: '6. HITL Execution', icon: ShieldCheck, enabled: mappings.length > 0, badge: 0 }
+                        ].map((step) => {
+                          const Icon = step.icon;
+                          const isCurrent = workspaceStep === step.id;
+                          const canNavigate = step.enabled;
+                          return (
+                            <button
+                              key={step.id}
+                              onClick={() => canNavigate && setWorkspaceStep(step.id as any)}
+                              disabled={!canNavigate}
+                              className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                                isCurrent 
+                                  ? 'bg-slate-900 text-white shadow-sm' 
+                                  : canNavigate 
+                                  ? 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900' 
+                                  : 'text-slate-300 cursor-not-allowed'
+                              }`}
+                            >
+                              <Icon className="w-3.5 h-3.5" />
+                              <span>{step.label}</span>
+                              {step.badge > 0 && (
+                                <span
+                                  className={`px-1.5 py-0.5 text-[10px] font-mono rounded font-bold ${
+                                    isCurrent ? 'bg-amber-400 text-slate-950' : 'bg-amber-100 text-amber-800'
+                                  }`}
+                                  title={`${step.badge} mappings awaiting approval`}
+                                >
+                                  {step.badge}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        });
+                      })()}
                     </div>
                   </div>
 
@@ -835,6 +877,8 @@ export default function App() {
                     onTriggerMapping={handleTriggerMapping} 
                     isLoading={isMappingLoading} 
                     canonicalConcepts={canonicalConcepts}
+                    aiProvider={aiConfig.provider}
+                    aiModelName={aiConfig.modelName}
                     selectedPreset={selectedPreset}
                     setSelectedPreset={setSelectedPreset}
                     sourceFile={sourceFile}
@@ -913,7 +957,6 @@ export default function App() {
                     mappings={mappings} 
                     selectedPreset={selectedPreset} 
                     aiConfig={aiConfig}
-                    enterpriseFeatures={enterpriseFeatures}
                   />
                 )}
                 {workspaceStep === 'execution' && (
@@ -1021,6 +1064,8 @@ export default function App() {
             catalogEntries={catalogEntries}
             workspaceMappings={mappings}
             canonicalConcepts={canonicalConcepts}
+            aiProvider={aiConfig.provider}
+            aiModelName={aiConfig.modelName}
           />
         );
 
@@ -1030,31 +1075,45 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex font-sans text-slate-800">
+    <div className="min-h-screen soft-slate-canvas flex font-sans text-slate-800">
       {/* Sidebar Navigation */}
       <Sidebar 
         activeTab={activeTab} 
         workspaceStep={workspaceStep}
         setActiveTab={setActiveTab} 
+        activeProvider={aiConfig.provider}
         activeModelName={aiConfig.modelName} 
         onOpenHelp={() => setIsHelpOpen(true)}
         mappingCount={mappings.length}
-        lowConfidenceCount={mappings.filter(m => m.confidence === 'Low' || m.confidence === 'Medium').length}
+        lowConfidenceCount={mappings.filter(m => m.confidence === 'low' || m.confidence === 'medium').length}
         selectedPreset={selectedPreset}
       />
 
       {/* Main Layout Container */}
-      <main className="flex-1 flex flex-col min-w-0">
+      <main className="flex-1 flex flex-col min-w-0 soft-slate-main">
         {/* Top Navbar */}
         <header className="bg-white border-b border-slate-200 h-16 flex items-center justify-between px-8 shrink-0">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-mono font-bold text-slate-400 uppercase tracking-widest bg-slate-100 px-2 py-1 rounded">
-              {activeTab} console
+            <span className="text-xs font-mono font-bold text-slate-600 uppercase tracking-wider bg-slate-100 px-2.5 py-1 rounded">
+              {TAB_LABELS[activeTab] || activeTab}
             </span>
           </div>
 
           <div className="flex items-center gap-4">
             <PWAInstallButton />
+            {/* Governed MCP Gateway Quick Access */}
+            <button
+              onClick={() => setActiveTab('mcp_gateway')}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-mono font-semibold transition-colors cursor-pointer ${
+                activeTab === 'mcp_gateway'
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+              title="Open Governed MCP Gateway for external AI clients (/mcp)"
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span>MCP: /mcp</span>
+            </button>
             {/* Active AI Model Badge */}
             <button
               onClick={() => setActiveTab('system')}
@@ -1065,10 +1124,10 @@ export default function App() {
               <span>Model: {aiConfig.modelName}</span>
             </button>
 
-            {/* Quick Audit status tag */}
-            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-150 bg-slate-50 text-xs text-slate-600">
+            {/* Storage mode indicator */}
+            <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-600" title="Workspace state is stored locally in your browser session">
               <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span>Workspace Local DB Connected</span>
+              <span>Local Session</span>
             </div>
             <div 
               className="w-8 h-8 rounded-full bg-slate-900 text-white font-mono font-bold flex items-center justify-center text-xs shadow-inner cursor-pointer hover:bg-slate-800 transition-colors"

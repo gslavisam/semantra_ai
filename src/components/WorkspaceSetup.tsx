@@ -143,6 +143,8 @@ export interface WorkspaceSetupProps {
   setWorkspaceBusinessDomain?: (val: string) => void;
   workspaceIntegrationName?: string;
   setWorkspaceIntegrationName?: (val: string) => void;
+  aiProvider?: string;
+  aiModelName?: string;
 }
 
 export function parseTalendXml(text: string, fileName: string): ParsedSchema {
@@ -1622,6 +1624,8 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
   setWorkspaceBusinessDomain,
   workspaceIntegrationName,
   setWorkspaceIntegrationName,
+  aiProvider,
+  aiModelName,
 }) => {
   const [mappingMode, setMappingMode] = useState<MappingMode>('standard');
   const [scoringProfile, setScoringProfile] = useState<string>('sap_calibrated');
@@ -1860,7 +1864,9 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
         body: JSON.stringify({
           fileName: fileToAnalyze.name,
           fileContent: fileText,
-          fields: knownFields
+          fields: knownFields,
+          provider: aiProvider,
+          modelName: aiModelName
         })
       });
 
@@ -1898,7 +1904,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
           }));
           setSourceAiSummary(data.summary || `Extracted ${data.fieldAnalyses.length} attribute specifications.`);
           setSourceAiDomainContext(data.domainContext || null);
-          setSourceCompanionStatus(`✨ Gemini AI Spec Analysis Active (${data.fieldAnalyses.length} attributes enriched)`);
+          setSourceCompanionStatus(`AI Spec Analysis Active (${data.fieldAnalyses.length} attributes enriched)`);
         } else {
           setParsedTargetCompanionSchema(prev => ({
             name: fileToAnalyze.name,
@@ -1911,7 +1917,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
           }));
           setTargetAiSummary(data.summary || `Extracted ${data.fieldAnalyses.length} attribute specifications.`);
           setTargetAiDomainContext(data.domainContext || null);
-          setTargetCompanionStatus(`✨ Gemini AI Spec Analysis Active (${data.fieldAnalyses.length} attributes enriched)`);
+          setTargetCompanionStatus(`AI Spec Analysis Active (${data.fieldAnalyses.length} attributes enriched)`);
         }
       }
     } catch (err: any) {
@@ -2016,7 +2022,9 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                 sourceAiSummary,
                 targetAiSummary
               },
-              sampleData: activeSourceSchema.sampleValues
+              sampleData: activeSourceSchema.sampleValues,
+              provider: aiProvider,
+              modelName: aiModelName
             })
           });
 
@@ -2058,7 +2066,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
     setSelectedPreset(draft.preset);
     setMappingMode(draft.mode as MappingMode);
     setShowDraftModal(false);
-    setRestoredDraftMessage(`Successfully restored draft session "${draft.name}" from backend SQLite store.`);
+    setRestoredDraftMessage(`Restored demo draft session "${draft.name}" into your local browser workspace.`);
     setTimeout(() => setRestoredDraftMessage(''), 5000);
     onTriggerMapping(draft.mode as MappingMode, draft.preset, scoringProfile);
   };
@@ -2067,7 +2075,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
     setIsRecoveringSpec(true);
     setTimeout(() => {
       setIsRecoveringSpec(false);
-      setRecoveryProposal("Spec Recovery Engine (spec_recovery_service.py) proposed 100% header alignment for 'VKORG' -> 'Sales Organization' and 'SPART' -> 'Division'.");
+      setRecoveryProposal("Local heuristic recovery proposed header alignment for 'VKORG' -> 'Sales Organization' and 'SPART' -> 'Division'.");
     }, 1200);
   };
 
@@ -2381,7 +2389,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
         <div className="lg:col-span-2 space-y-6">
           {/* Mode Selector */}
           <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
-            <h3 className="text-sm font-semibold text-slate-800 uppercase tracking-wider font-sans">1. Workspace Mode</h3>
+            <h3 className="text-sm font-semibold text-slate-800 uppercase tracking-wider font-sans">1. Mapping Target</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <button
                 onClick={() => setMappingMode('standard')}
@@ -2509,7 +2517,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
 
             {recoveryProposal && (
               <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-lg text-indigo-900 text-xs font-mono space-y-1">
-                <p className="font-bold">Bounded Spec Recovery Result (POST /upload/spec/recover):</p>
+                <p className="font-bold">Header Recovery Proposal (Local Heuristic):</p>
                 <p className="text-slate-700">{recoveryProposal}</p>
               </div>
             )}
@@ -2538,7 +2546,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                       }`}
                       title="File contains actual sample data records/rows"
                     >
-                      📊 Raw Data
+                      Raw Data
                     </button>
                     <button
                       type="button"
@@ -2550,7 +2558,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                       }`}
                       title="File contains schema structure / DDL / data dictionary"
                     >
-                      📐 Schema / DDL
+                      Schema / DDL
                     </button>
                   </div>
                 </div>
@@ -2590,7 +2598,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                             ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
                             : 'bg-teal-100 text-teal-800 border border-teal-200'
                         }`}>
-                          {parsedSourceSchema.fileContentType === 'raw_data' ? '📊 Parsed as Raw Data Records' : '📐 Parsed as Schema / DDL Spec'}
+                          {parsedSourceSchema.fileContentType === 'raw_data' ? 'Parsed as Raw Data Records' : 'Parsed as Schema / DDL Spec'}
                         </span>
                         {sourceAutoDetected && (
                           <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
@@ -2829,7 +2837,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                               className="px-3 py-1.5 bg-emerald-950/80 hover:bg-emerald-900/90 active:bg-emerald-950 border border-emerald-700/80 text-emerald-200 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                             >
                               <Cpu className={`w-3.5 h-3.5 text-emerald-300 ${isSourceAiAnalyzing ? 'animate-spin' : ''}`} />
-                              <span>{isSourceAiAnalyzing ? 'AI Analyzing Spec...' : '✨ AI Deep Spec Analysis'}</span>
+                              <span>{isSourceAiAnalyzing ? 'AI Analyzing Spec...' : 'AI Deep Spec Analysis'}</span>
                             </button>
                           </div>
 
@@ -2894,7 +2902,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                         }`}
                         title="Target file contains sample records/rows"
                       >
-                        📊 Raw Data
+                        Raw Data
                       </button>
                       <button
                         type="button"
@@ -2906,7 +2914,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                         }`}
                         title="Target file contains schema structure / DDL / OpenAPI"
                       >
-                        📐 Schema / DDL
+                        Schema / DDL
                       </button>
                     </div>
                   </div>
@@ -2946,7 +2954,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                               ? 'bg-indigo-100 text-indigo-800 border border-indigo-200' 
                               : 'bg-purple-100 text-purple-800 border border-purple-200'
                           }`}>
-                            {parsedTargetSchema.fileContentType === 'raw_data' ? '📊 Parsed as Raw Data Records' : '📐 Parsed as Schema / DDL Spec'}
+                            {parsedTargetSchema.fileContentType === 'raw_data' ? 'Parsed as Raw Data Records' : 'Parsed as Schema / DDL Spec'}
                           </span>
                           {targetAutoDetected && (
                             <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center gap-1">
@@ -3151,7 +3159,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                                 className="px-3 py-1.5 bg-indigo-950/80 hover:bg-indigo-900/90 active:bg-indigo-950 border border-indigo-700/80 text-indigo-200 text-xs font-semibold rounded-md transition-colors cursor-pointer flex items-center gap-1.5 disabled:opacity-50"
                               >
                                 <Cpu className={`w-3.5 h-3.5 text-indigo-300 ${isTargetAiAnalyzing ? 'animate-spin' : ''}`} />
-                                <span>{isTargetAiAnalyzing ? 'AI Analyzing Spec...' : '✨ AI Deep Spec Analysis'}</span>
+                                <span>{isTargetAiAnalyzing ? 'AI Analyzing Spec...' : 'AI Deep Spec Analysis'}</span>
                               </button>
                             </div>
 
@@ -3292,7 +3300,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                         ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' 
                         : 'bg-indigo-100 text-indigo-800 border border-indigo-200'
                     }`}>
-                      {activeInspectorSchema.fileContentType === 'raw_data' ? '📊 Raw Data' : '📐 Schema DDL/Spec'}
+                      {activeInspectorSchema.fileContentType === 'raw_data' ? 'Raw Data' : 'Schema DDL/Spec'}
                     </span>
                   </div>
 
@@ -3307,7 +3315,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                           : 'text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      📐 Schema Columns ({activeInspectorSchema.fields.length})
+                      Schema Columns ({activeInspectorSchema.fields.length})
                     </button>
                     <button
                       type="button"
@@ -3318,7 +3326,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
                           : 'text-slate-500 hover:text-slate-800'
                       }`}
                     >
-                      📋 First 3 Rows Preview
+                      First 3 Rows Preview
                     </button>
                   </div>
                 </div>
@@ -3535,7 +3543,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
             <div className="bg-slate-800/50 rounded-lg p-3 flex items-start gap-2.5">
               <Info className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
               <p className="text-[10px] text-slate-400 leading-normal font-sans">
-                Semantra uses **bounded, inspectable AI** validation. All automatic mappings scoring above **0.75** are auto-accepted, while lower-confidence mappings are held for human approval in the Review panel.
+                Semantra uses <strong className="text-slate-200">bounded, inspectable AI</strong> validation. Automatic mappings scoring at or above <strong className="text-slate-200">0.85</strong> are auto-accepted, while lower-confidence mappings are held for human review.
               </p>
             </div>
           </div>
@@ -3549,7 +3557,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <FolderOpen className="w-5 h-5 text-indigo-600" />
-                Resume Saved Draft Session (SQLite backend)
+                Resume Saved Draft Session
               </h3>
               <button onClick={() => setShowDraftModal(false)} className="text-slate-400 hover:text-slate-600 text-sm">✕</button>
             </div>

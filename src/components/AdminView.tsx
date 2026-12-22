@@ -863,7 +863,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     const fetchBackendData = async () => {
       try {
         const canonicalRes = await fetch('/api/knowledge/canonical-concepts');
-        if (canonicalRes.ok) {
+        if (canonicalRes.ok && (canonicalRes.headers.get('content-type') || '').includes('application/json')) {
           const canonicalData = await canonicalRes.json();
           if (Array.isArray(canonicalData) && canonicalData.length > 0) {
             setCanonicalConcepts(canonicalData.map((c: any, idx: number) => ({
@@ -886,7 +886,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         }
 
         const knowledgeRes = await fetch('/api/knowledge/concepts');
-        if (knowledgeRes.ok) {
+        if (knowledgeRes.ok && (knowledgeRes.headers.get('content-type') || '').includes('application/json')) {
           const knowledgeData = await knowledgeRes.json();
           if (Array.isArray(knowledgeData) && knowledgeData.length > 0) {
             setKnowledgeList(knowledgeData.map((k: any, idx: number) => ({
@@ -1063,67 +1063,60 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 text-slate-100 font-sans">
+    <div className="space-y-6 text-slate-800 font-sans">
       
       {/* Top Governance Sub-Banner */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-3.5 shadow-sm text-xs font-mono text-indigo-300 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Info className="w-4 h-4 text-indigo-400 shrink-0" />
-          <span>Governance flow: Canonical and Knowledge registries are steward surfaces. Overlay actions are reversible, but glossary promotion is durable and audited.</span>
-        </div>
+      <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3.5 text-xs text-indigo-900 flex items-center gap-2.5">
+        <Info className="w-4 h-4 text-indigo-600 shrink-0" />
+        <span>Governance flow: Canonical and Knowledge registries are steward surfaces. Overlay actions are reversible, while glossary promotion is durable and audited.</span>
       </div>
 
       {/* Main Title & Subtitle */}
       <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Governance</h1>
-        <p className="text-xs text-slate-500 font-mono">
-          Governance console for canonical, knowledge, overlay runtime, and stewardship workflows without changing the underlying authoring logic.
+        <h1 className="text-xl font-bold text-slate-900 tracking-tight">Governance</h1>
+        <p className="text-sm text-slate-500">
+          Stewardship console for canonical concepts, domain knowledge, overlays, and review workflows.
         </p>
       </div>
 
       {/* Status Legend */}
-      <div className="space-y-2">
-        <span className="text-[11px] font-mono text-slate-500 font-semibold block">Governance Status Legend</span>
-        <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-          <span className="px-2.5 py-1 bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 rounded-full font-bold">
-            Accepted
-          </span>
-          <span className="px-2.5 py-1 bg-amber-500/10 text-amber-600 border border-amber-500/20 rounded-full font-bold">
-            Needs Review
-          </span>
-          <span className="px-2.5 py-1 bg-rose-500/10 text-rose-600 border border-rose-500/20 rounded-full font-bold">
-            Rejected
-          </span>
-          <span className="px-2.5 py-1 bg-indigo-500/10 text-indigo-600 border border-indigo-500/20 rounded-full font-bold">
-            LLM Proposal
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-[11px] font-mono text-slate-500 font-semibold mr-1">Status legend:</span>
+        <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded font-medium">
+          Accepted
+        </span>
+        <span className="px-2.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded font-medium">
+          Needs Review
+        </span>
+        <span className="px-2.5 py-0.5 bg-rose-50 text-rose-700 border border-rose-200 rounded font-medium">
+          Rejected
+        </span>
+        <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded font-medium">
+          LLM Proposal
+        </span>
       </div>
 
-      {/* Governance Section Radio Selector */}
-      <div className="space-y-2 border-t border-slate-200 pt-4">
-        <span className="text-[11px] font-mono text-slate-500 font-semibold block">Governance section</span>
-        <div className="flex flex-wrap items-center gap-6 text-xs font-mono">
-          {(['Canonical', 'Knowledge', 'Overlays & Runtime', 'Stewardship', 'Audit Trail', 'Import & AI Studio'] as const).map((sec) => (
-            <label key={sec} className="flex items-center gap-2 cursor-pointer text-slate-800 hover:text-indigo-600">
-              <input
-                type="radio"
-                name="governance_section"
-                checked={activeSection === sec}
-                onChange={() => setActiveSection(sec)}
-                className="w-3.5 h-3.5 text-indigo-600 focus:ring-indigo-500 border-slate-300 cursor-pointer"
-              />
-              <span className={`font-semibold flex items-center gap-1.5 ${activeSection === sec ? 'text-slate-900 font-bold' : 'text-slate-600'}`}>
-                {sec === 'Import & AI Studio' && <Sparkles className="w-3.5 h-3.5 text-purple-600" />}
+      {/* Governance Section Tab Bar */}
+      <div className="border-b border-slate-200 pb-3">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+          {(['Canonical', 'Knowledge', 'Overlays & Runtime', 'Stewardship', 'Audit Trail', 'Import & AI Studio'] as const).map((sec) => {
+            const isActive = activeSection === sec;
+            return (
+              <button
+                key={sec}
+                type="button"
+                onClick={() => setActiveSection(sec)}
+                className={`px-3.5 py-2 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                  isActive
+                    ? 'bg-white text-slate-900 font-semibold shadow-xs border border-slate-200'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {sec === 'Import & AI Studio' && <Sparkles className={`w-3.5 h-3.5 ${isActive ? 'text-purple-600' : 'text-slate-400'}`} />}
                 <span>{sec}</span>
-                {sec === 'Import & AI Studio' && (
-                  <span className="px-1.5 py-0.2 bg-purple-100 text-purple-700 rounded text-[9px] font-mono font-bold border border-purple-200">
-                    Grid &amp; Wizard
-                  </span>
-                )}
-              </span>
-            </label>
-          ))}
+              </button>
+            );
+          })}
         </div>
       </div>
       {/* SECTION 1: CANONICAL (Matching Screenshot Exactly) */}

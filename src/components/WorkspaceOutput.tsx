@@ -56,7 +56,7 @@ export const WorkspaceOutput: React.FC<WorkspaceOutputProps> = ({
   const [testSuiteExecuting, setTestSuiteExecuting] = useState(false);
   const [isPublished, setIsPublished] = useState(false);
   const [includeMtlsHsm, setIncludeMtlsHsm] = useState(false);
-  const [lineageEventType, setLineageEventType] = useState<'START' | 'COMPLETE' | 'FAIL'>('COMPLETE');
+  const [lineageEventType, setLineageEventType] = useState<'START' | 'RUNNING' | 'COMPLETE' | 'FAIL'>('COMPLETE');
   const [lineageViewMode, setLineageViewMode] = useState<'visual' | 'json' | 'python'>('visual');
   const [isEmittingLineage, setIsEmittingLineage] = useState(false);
   const [emittedEventSuccess, setEmittedEventSuccess] = useState(false);
@@ -169,7 +169,9 @@ export const WorkspaceOutput: React.FC<WorkspaceOutputProps> = ({
           const newRow: MappingRow = {
             id: `m_${targetField}_${Date.now()}`,
             sourceField: sourceRevField,
+            sourceDesc: `Source metric field (${sourceRevField})`,
             targetField: targetField,
+            targetDesc: `Derived target attribute (${targetField})`,
             sourceType: 'DECIMAL(18,2)',
             targetType: 'VARCHAR(50)',
             score: 0.98,
@@ -367,6 +369,7 @@ export const WorkspaceOutput: React.FC<WorkspaceOutputProps> = ({
   const [newRuleTargetField, setNewRuleTargetField] = useState(mappings[0]?.targetField || '');
   const [newRuleType, setNewRuleType] = useState<'not_null' | 'unique' | 'zfill' | 'custom'>('not_null');
   const [newRuleExpression, setNewRuleExpression] = useState(`df['${mappings[0]?.targetField || 'field'}'].notnull().all()`);
+  const [, setNewRuleDetails] = useState('');
 
   // Auto update rule expression when field or rule type changes
   const handleTypeOrFieldChange = (field: string, type: 'not_null' | 'unique' | 'zfill' | 'custom') => {
@@ -1304,47 +1307,41 @@ jobs:
   return (
     <div className="space-y-6">
       {/* Enterprise Catalog Promotion Action Banner */}
-      <div className="bg-gradient-to-r from-slate-900 to-indigo-950 text-white rounded-xl p-5 shadow-sm border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-emerald-400" />
-            <h3 className="text-sm font-semibold tracking-tight font-sans text-white">
-              Enterprise Catalog Governance & Promotion
+          <div className="flex flex-wrap items-center gap-2">
+            <BookOpen className="w-4 h-4 text-emerald-600" />
+            <h3 className="text-sm font-semibold tracking-tight font-sans text-slate-900">
+              Enterprise Catalog Governance &amp; Promotion
             </h3>
-            <span className="px-2 py-0.5 text-[9px] font-mono font-bold uppercase rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-              Analyst Governance Gate
+            <span className="px-2 py-0.5 text-[10px] font-mono font-semibold uppercase rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Governance Gate
             </span>
           </div>
-          <p className="text-xs text-slate-300 leading-relaxed font-sans max-w-2xl">
-            You decide when your integration enters the central Enterprise Catalog. Click below to promote these approved mapping decisions into the central catalog for team reuse and automatic fit scoring.
+          <p className="text-xs text-slate-500 leading-relaxed font-sans max-w-2xl">
+            Review generated code below, then promote verified mappings into the Enterprise Catalog for team reuse and fit scoring.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {onNavigateToHITL && (
             <button
               onClick={onNavigateToHITL}
-              className="px-4 py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all font-sans bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 shadow-xs cursor-pointer"
+              className="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors font-sans bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 cursor-pointer"
               title="Test batch ingestion and dry-run exceptions in the Human-in-the-Loop Execution Console"
             >
-              <ShieldCheck className="w-4 h-4 text-indigo-600" />
-              <span>HITL Batch Execution</span>
-              <span className="px-1.5 py-0.2 text-[9px] font-mono bg-indigo-200/70 text-indigo-900 rounded border border-indigo-300 font-bold">
-                Step 6
-              </span>
+              <ShieldCheck className="w-3.5 h-3.5 text-slate-500" />
+              <span>HITL Execution</span>
             </button>
           )}
 
           <button
             onClick={() => setIsGitOpsModalOpen(true)}
-            className="px-4 py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all font-sans bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 shadow-sm cursor-pointer"
+            className="px-3.5 py-2 rounded-lg text-xs font-medium flex items-center justify-center gap-1.5 transition-colors font-sans bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 cursor-pointer"
             title="Automate CI/CD Pull Request to GitHub/GitLab with Data Contracts & dbt models"
           >
-            <GitPullRequest className="w-4 h-4 text-emerald-400" />
-            <span>GitOps / CI/CD (PR)</span>
-            <span className="px-1.5 py-0.2 text-[9px] font-mono bg-emerald-500/20 text-emerald-300 rounded border border-emerald-500/40">
-              Auto-PR
-            </span>
+            <GitPullRequest className="w-3.5 h-3.5 text-slate-500" />
+            <span>GitOps PR</span>
           </button>
 
           <button
@@ -1353,21 +1350,21 @@ jobs:
               setIsPublished(true);
             }}
             disabled={isPublished}
-            className={`px-4 py-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all font-sans ${
+            className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors font-sans ${
               isPublished
-                ? 'bg-emerald-500 text-white cursor-default'
-                : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold shadow-sm cursor-pointer'
+                ? 'bg-emerald-600 text-white cursor-default'
+                : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer'
             }`}
           >
             {isPublished ? (
               <>
-                <CheckCircle className="w-4 h-4 text-white" />
-                <span>Promoted to Enterprise Catalog!</span>
+                <CheckCircle className="w-3.5 h-3.5 text-white" />
+                <span>Promoted to Catalog</span>
               </>
             ) : (
               <>
-                <BookOpen className="w-4 h-4" />
-                <span>Promote to Enterprise Catalog</span>
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>Promote to Catalog</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </>
             )}

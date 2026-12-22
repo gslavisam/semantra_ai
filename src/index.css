@@ -6,6 +6,69 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+/* Warm Stone Light Theme Variables */
+:root {
+  --surface-canvas: #ece8e0;
+  --surface-topbar: #f2efe8;
+  --surface-card: #f8f6f2;
+  --surface-elevated: #fdfcfa;
+  --surface-muted: #e5e0d7;
+  --border-soft: #d5cfc4;
+}
+
+@layer utilities {
+  .soft-slate-canvas {
+    background-color: var(--surface-canvas);
+  }
+
+  .soft-slate-main > header {
+    background-color: var(--surface-topbar);
+    border-bottom-color: var(--border-soft);
+  }
+
+  .soft-slate-main .bg-white {
+    background-color: var(--surface-card);
+  }
+
+  .soft-slate-main .bg-slate-50 {
+    background-color: var(--surface-topbar);
+  }
+
+  .soft-slate-main .bg-slate-50\/80,
+  .soft-slate-main .bg-slate-50\/60,
+  .soft-slate-main .bg-slate-50\/50,
+  .soft-slate-main .bg-slate-50\/40 {
+    background-color: color-mix(in srgb, var(--surface-topbar) 72%, transparent);
+  }
+
+  .soft-slate-main .bg-slate-100,
+  .soft-slate-main .bg-slate-100\/90,
+  .soft-slate-main .bg-slate-100\/80 {
+    background-color: var(--surface-muted);
+  }
+
+  .soft-slate-main .border-slate-200,
+  .soft-slate-main .border-slate-200\/90,
+  .soft-slate-main .border-slate-200\/80,
+  .soft-slate-main .border-slate-100 {
+    border-color: var(--border-soft);
+  }
+
+  /* Keep interactive controls & inputs slightly lifted for clear visual hierarchy */
+  .soft-slate-main input.bg-white,
+  .soft-slate-main select.bg-white,
+  .soft-slate-main textarea.bg-white {
+    background-color: var(--surface-elevated);
+  }
+
+  /* Slightly soften white active pills inside segmented tabs */
+  .soft-slate-main .inline-flex .bg-white,
+  .soft-slate-main .bg-slate-100 .bg-white,
+  .soft-slate-main .bg-slate-100\/90 .bg-white {
+    background-color: var(--surface-elevated);
+  }
+}
+
 /* Custom scrollbar styling for a premium feel */
 ::-webkit-scrollbar {
   width: 6px;
@@ -17,12 +80,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #c4bdb1;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #9e9688;
 }
 
 /* Printable PDF & Media Styles */
@@ -33,7 +96,11 @@
   }
 
   /* Reset body and container for pure document print */
-  body {
+  body,
+  .soft-slate-canvas,
+  .soft-slate-main,
+  .soft-slate-main .bg-white,
+  .soft-slate-main .bg-slate-50 {
     background: #ffffff !important;
     color: #0f172a !important;
     font-size: 11px !important;

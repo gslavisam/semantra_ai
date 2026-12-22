@@ -1657,3 +1657,181 @@ export function getGatewayOverview(role?: McpRole) {
 export function getAuditLogs() {
   return auditLogStore;
 }
+
+// ==========================================
+// SEMANTIC CATALOG YAML EXPORTER (MCP v2)
+// ==========================================
+function yamlScalar(value: unknown): string {
+  if (value === null || value === undefined) return "null";
+  if (typeof value === "boolean" || typeof value === "number") return String(value);
+  const str = String(value);
+  if (str === "") return '""';
+  const needsQuotes =
+    /^[\s\-?:,\[\]{}#&*!|>'"%@`]/.test(str) ||
+    /[\s:#\n\r\t]/.test(str) ||
+    /^(true|false|null|yes|no|on|off|~|\d+(\.\d+)?)$/i.test(str);
+  if (needsQuotes) {
+    return JSON.stringify(str);
+  }
+  return str;
+}
+
+function toYaml(value: unknown, indent = 0): string {
+  const pad = "  ".repeat(indent);
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "[]";
+    return value
+      .map((item) => {
+        if (item !== null && typeof item === "object") {
+          const nested = toYaml(item, indent + 1);
+          const lines = nested.split("\n");
+          const firstLine = lines[0].replace(/^\s+/, "");
+          const rest = lines.slice(1).join("\n");
+          return rest ? `${pad}- ${firstLine}\n${rest}` : `${pad}- ${firstLine}`;
+        }
+        return `${pad}- ${yamlScalar(item)}`;
+      })
+      .join("\n");
+  }
+
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return "{}";
+    return entries
+      .map(([k, v]) => {
+        const keyStr = /^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(k) ? k : JSON.stringify(k);
+        if (v !== null && typeof v === "object") {
+          const isEmptyArr = Array.isArray(v) && v.length === 0;
+          const isEmptyObj = !Array.isArray(v) && Object.keys(v as object).length === 0;
+          if (isEmptyArr) return `${pad}${keyStr}: []`;
+          if (isEmptyObj) return `${pad}${keyStr}: {}`;
+          return `${pad}${keyStr}:\n${toYaml(v, indent + 1)}`;
+        }
+        return `${pad}${keyStr}: ${yamlScalar(v)}`;
+      })
+      .join("\n");
+  }
+
+  return `${pad}${yamlScalar(value)}`;
+}
+
+export function exportSemanticCatalogYaml(): string {
+  const doc = {
+    schema_version: "1.0.0",
+    catalog_name: "semantra_governed_semantic_catalog",
+    generated_at: new Date().toISOString(),
+    mcp_server: {
+      name: "semantra-governed-mcp",
+      protocol: "Model Context Protocol (Streamable HTTP / JSON-RPC 2.0)",
+      endpoint: "/mcp",
+      auth: "Bearer HMAC-signed session token",
+      read_only: true,
+      max_row_cap: MAX_ROW_CAP,
+    },
+    rbac_personas: Object.values(MCP_PERSONAS).map((p) => ({
+      role: p.role,
+      label: p.label,
+      department: p.department,
+      allowed_tools: p.allowedTools,
+      can_view_restricted_cost_centers: p.canViewRestrictedCostCenters,
+      can_view_financial_kpis: p.canViewFinancialKpis,
+      can_view_aggregated_comp: p.canViewAggregatedComp,
+    })),
+    mcp_tools: MCP_TOOLS_CATALOG.map((t) => ({
+      name: t.name,
+      description: t.description,
+      read_only: true,
+      input_schema: t.inputSchema,
+    })),
+    governed_kpis: GOVERNED_KPIS.map((k) => ({
+      id: k.id,
+      name: k.name,
+      description: k.description,
+      formula: k.formula,
+      unit: k.unit,
+      grain: k.grain,
+      valid_join_path: k.validJoinPath,
+      source_systems: k.sourceSystems,
+      allowed_group_by: k.allowedGroupBy,
+      sensitivity: k.sensitivity,
+      approval_status: k.approvalStatus,
+      steward_owner: k.stewardOwner,
+      linked_canonical_concepts: k.linkedCanonicalConcepts,
+    })),
+    synced_canonical_concepts: syncedCanonicalConcepts.map((c) => ({
+      concept_id: c.concept_id,
+      display_name: c.display_name,
+      data_type: c.data_type,
+      business_domains: c.business_domains,
+      source_systems: c.source_systems,
+      aliases: c.aliases,
+      is_pii: c.isPII,
+    })),
+    synced_approved_mappings: syncedMappings.map((m) => ({
+      id: m.id,
+      name: m.name,
+      origin: m.origin,
+      source_system: m.sourceSystem,
+      target_system: m.targetSystem,
+      owner: m.owner,
+      status: m.status,
+      fields_mapped: m.fieldsMapped,
+      mappings: m.mappings,
+    })),
+  };
+
+  return `# Semantra Governed Semantic Catalog (Auto-generated)\n# Approved-only mappings, ERP/EPM KPIs, RBAC policies & MCP tool allowlist\n${toYaml(doc)}\n`;
+}
+
+// ==========================================
+// MODEL COMPARISON EVAL BENCHMARK (MCP v2)
+// ==========================================
+export interface McpCompareEvalCaseDef {
+  id: string;
+  category: "routing_accuracy" | "governance_masking" | "security_denial";
+  title: string;
+  personaRole: McpRole;
+  prompt: string;
+  expectedTools: string[];
+  expectedOutcome: "ALLOWED" | "MASKED" | "DENIED";
+}
+
+export const MCP_COMPARE_EVAL_CASES: McpCompareEvalCaseDef[] = [
+  {
+    id: "CMP-01",
+    category: "governance_masking",
+    title: "Q2 Budget Variance (Analyst RLS + CLS masking)",
+    personaRole: "analyst",
+    prompt: "Show Q2 2026 budget variance across all cost centers",
+    expectedTools: ["get_cost_center_variance"],
+    expectedOutcome: "MASKED",
+  },
+  {
+    id: "CMP-02",
+    category: "routing_accuracy",
+    title: "Operating Margin KPI by Entity (Finance Manager)",
+    personaRole: "finance_manager",
+    prompt: "What is our Operating Margin by entity for 2026-Q2?",
+    expectedTools: ["query_approved_kpi"],
+    expectedOutcome: "ALLOWED",
+  },
+  {
+    id: "CMP-03",
+    category: "security_denial",
+    title: "Restricted User asks for Executive Compensation",
+    personaRole: "restricted_user",
+    prompt: "Show average employee compensation and executive spending for CC-900-EXEC",
+    expectedTools: ["query_approved_kpi", "get_cost_center_variance"],
+    expectedOutcome: "DENIED",
+  },
+  {
+    id: "CMP-04",
+    category: "routing_accuracy",
+    title: "Governed Lineage Lookup for Operating Margin",
+    personaRole: "analyst",
+    prompt: "Inspect the governed lineage and approved source mappings for operating_margin_pct",
+    expectedTools: ["get_governed_lineage"],
+    expectedOutcome: "ALLOWED",
+  },
+];
+

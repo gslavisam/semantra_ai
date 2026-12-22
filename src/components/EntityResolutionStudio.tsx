@@ -148,7 +148,7 @@ export const EntityResolutionStudio: React.FC = () => {
     let bestJaro = 0;
     let bestLev = 0;
 
-    goldenRecords.forEach(rec => {
+    for (const rec of goldenRecords) {
       const { jaro, lev, combined } = calculateSimilarity(inputName, rec.name);
       
       // Also check alias list
@@ -171,7 +171,7 @@ export const EntityResolutionStudio: React.FC = () => {
         bestJaro = jaro;
         bestLev = lev;
       }
-    });
+    }
 
     const taxMatched = bestMatch ? inputTaxId.replace(/[^0-9]/g, '') === bestMatch.tax_id.replace(/[^0-9]/g, '') : false;
 

@@ -265,7 +265,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               Enterprise Integration Catalog & Hybrid Search Engine
             </h2>
             <p className="text-sm text-slate-500 leading-relaxed font-sans max-w-3xl">
-              Search and reuse corporate mapping blueprints using **Reciprocal Rank Fusion (RRF)**. Combines exact lexical token matching (BM25) and dense semantic concept similarity into a unified, optimal ranking.
+              Search and reuse corporate mapping blueprints using <strong>Reciprocal Rank Fusion (RRF)</strong>. Combines exact lexical token matching (BM25) and dense semantic concept similarity into a unified, optimal ranking.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -290,10 +290,7 @@ export const CatalogView: React.FC<CatalogViewProps> = ({
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-emerald-500" />
                 <span className="text-xs font-semibold text-slate-700 font-sans">
-                  Hybrid Search & Metadata Filters
-                </span>
-                <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded font-mono font-bold">
-                  RRF Algorithm
+                  Hybrid Search &amp; Metadata Filters
                 </span>
               </div>
               <div className="flex items-center gap-2">

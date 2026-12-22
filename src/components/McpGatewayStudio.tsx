@@ -23,7 +23,8 @@ import {
 import { CanonicalConcept, CatalogEntry, MappingRow } from '../types';
 
 type McpRole = 'finance_manager' | 'analyst' | 'restricted_user';
-type StudioTab = 'catalog' | 'explorer' | 'eval' | 'audit';
+type StudioTab = 'catalog' | 'connect' | 'explorer' | 'eval' | 'audit';
+type ExternalClientId = 'claude_desktop' | 'cursor' | 'vscode' | 'python' | 'curl';
 
 interface McpPersonaInfo {
   role: McpRole;
@@ -114,6 +115,8 @@ interface McpGatewayStudioProps {
   catalogEntries: CatalogEntry[];
   workspaceMappings: MappingRow[];
   canonicalConcepts: CanonicalConcept[];
+  aiProvider?: string;
+  aiModelName?: string;
 }
 
 const OUTCOME_STYLES: Record<'ALLOWED' | 'MASKED' | 'DENIED', string> = {
@@ -133,6 +136,8 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
   catalogEntries,
   workspaceMappings,
   canonicalConcepts,
+  aiProvider,
+  aiModelName,
 }) => {
   const [activeTab, setActiveTab] = useState<StudioTab>('catalog');
 
@@ -177,6 +182,21 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
   const [isRunningNlProbe, setIsRunningNlProbe] = useState<boolean>(false);
   const [nlProbeResult, setNlProbeResult] = useState<any>(null);
   const [nlProbeError, setNlProbeError] = useState<string | null>(null);
+
+  // MCP v2: YAML Export & Preview state
+  const [yamlPreview, setYamlPreview] = useState<string | null>(null);
+  const [isLoadingYaml, setIsLoadingYaml] = useState<boolean>(false);
+  const [copiedYaml, setCopiedYaml] = useState<boolean>(false);
+
+  // MCP v2: Model Comparison Eval (Gemini vs. Anthropic)
+  const [compareReport, setCompareReport] = useState<any>(null);
+  const [isRunningCompare, setIsRunningCompare] = useState<boolean>(false);
+  const [compareError, setCompareError] = useState<string | null>(null);
+
+  // Connect External AI Clients state
+  const [selectedClient, setSelectedClient] = useState<ExternalClientId>('claude_desktop');
+  const [copiedClientConfig, setCopiedClientConfig] = useState<boolean>(false);
+  const [copiedBearerToken, setCopiedBearerToken] = useState<boolean>(false);
 
   // Tab 4: Audit filters
   const [auditSearch, setAuditSearch] = useState<string>('');
@@ -409,7 +429,11 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ prompt: query }),
+        body: JSON.stringify({
+          prompt: query,
+          provider: aiProvider,
+          modelName: aiModelName,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -441,6 +465,81 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
     const a = document.createElement('a');
     a.href = url;
     a.download = `semantra-mcp-audit-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadSemanticYaml = async () => {
+    try {
+      const res = await fetch('/api/mcp/export/yaml?inline=1');
+      if (!res.ok) throw new Error('Failed to export semantic_catalog.yaml');
+      const yaml = await res.text();
+      const blob = new Blob([yaml], { type: 'text/yaml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'semantic_catalog.yaml';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setGatewayError(err.message || 'Failed to download semantic_catalog.yaml');
+    }
+  };
+
+  const handlePreviewSemanticYaml = async () => {
+    setIsLoadingYaml(true);
+    setGatewayError(null);
+    try {
+      const res = await fetch('/api/mcp/export/yaml?inline=1');
+      if (!res.ok) throw new Error('Failed to load semantic_catalog.yaml preview');
+      const yaml = await res.text();
+      setYamlPreview(yaml);
+    } catch (err: any) {
+      setGatewayError(err.message || 'Failed to load YAML preview');
+    } finally {
+      setIsLoadingYaml(false);
+    }
+  };
+
+  const handleCopyYaml = () => {
+    if (!yamlPreview) return;
+    navigator.clipboard.writeText(yamlPreview);
+    setCopiedYaml(true);
+    setTimeout(() => setCopiedYaml(false), 2000);
+  };
+
+  const handleRunCompareEval = async () => {
+    setIsRunningCompare(true);
+    setCompareError(null);
+    try {
+      const res = await fetch('/api/mcp/eval/compare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ providers: ['gemini', 'anthropic'] }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCompareError(data.error || 'Comparison eval failed');
+      } else {
+        setCompareReport(data);
+        if (Array.isArray(data.auditLogs)) {
+          setAuditLogs(data.auditLogs);
+        }
+      }
+    } catch (err: any) {
+      setCompareError(err.message || 'Failed to reach /api/mcp/eval/compare');
+    } finally {
+      setIsRunningCompare(false);
+    }
+  };
+
+  const handleExportCompareJson = () => {
+    if (!compareReport) return;
+    const blob = new Blob([JSON.stringify(compareReport, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `semantra-mcp-model-compare-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -479,7 +578,24 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handlePreviewSemanticYaml}
+            disabled={isLoadingYaml}
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 disabled:opacity-50 text-slate-700 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Terminal className="w-3.5 h-3.5 text-slate-500" />
+            <span>{isLoadingYaml ? 'Loading...' : 'Preview YAML'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadSemanticYaml}
+            className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export YAML</span>
+          </button>
           <button
             type="button"
             onClick={() => handleSyncSemantraArtifacts()}
@@ -491,6 +607,44 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
           </button>
         </div>
       </div>
+
+      {yamlPreview !== null && (
+        <div className="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
+          <div className="px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-mono font-semibold text-slate-200">
+              semantic_catalog.yaml (Live Preview · Approved Only)
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyYaml}
+                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium rounded flex items-center gap-1 cursor-pointer"
+              >
+                {copiedYaml ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedYaml ? 'Copied' : 'Copy'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadSemanticYaml}
+                className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-medium rounded flex items-center gap-1 cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                <span>Download</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setYamlPreview(null)}
+                className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium rounded cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+          <pre className="p-4 text-[11px] font-mono text-emerald-300 overflow-x-auto max-h-96 leading-relaxed">
+            {yamlPreview}
+          </pre>
+        </div>
+      )}
 
       {gatewayError && (
         <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 flex items-start justify-between gap-3 text-xs text-rose-800">
@@ -582,6 +736,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
         <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
           {[
             { id: 'catalog', label: 'Semantic Catalog & RBAC', icon: Database },
+            { id: 'connect', label: 'Connect AI Clients', icon: Sparkles },
             { id: 'explorer', label: 'MCP Tool Explorer', icon: Terminal },
             { id: 'eval', label: 'Eval & Red-Team', icon: ShieldAlert },
             { id: 'audit', label: 'Audit Log', icon: GitMerge },
@@ -909,6 +1064,239 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
           </div>
         </div>
       )}
+
+      {/* ========================================== */}
+      {/* TAB 1B: CONNECT EXTERNAL AI CLIENTS        */}
+      {/* ========================================== */}
+      {activeTab === 'connect' && (() => {
+        const mcpUrl = `${window.location.origin}/mcp`;
+        const activeToken = sessionToken || '<SESSION_TOKEN>';
+        const snippets: Record<ExternalClientId, { label: string; fileHint: string; code: string; note: string }> = {
+          claude_desktop: {
+            label: 'Claude Desktop',
+            fileHint: 'claude_desktop_config.json',
+            note: 'Uses mcp-remote bridge so Claude Desktop speaks directly to Semantra Streamable HTTP /mcp with your persona-scoped Bearer token.',
+            code: JSON.stringify(
+              {
+                mcpServers: {
+                  semantra: {
+                    command: 'npx',
+                    args: [
+                      '-y',
+                      'mcp-remote',
+                      mcpUrl,
+                      '--header',
+                      `Authorization: Bearer ${activeToken}`,
+                    ],
+                  },
+                },
+              },
+              null,
+              2
+            ),
+          },
+          cursor: {
+            label: 'Cursor',
+            fileHint: '.cursor/mcp.json',
+            note: 'Paste into your workspace .cursor/mcp.json. Cursor agents will discover Semantra’s 4 read-only governed tools automatically.',
+            code: JSON.stringify(
+              {
+                mcpServers: {
+                  semantra: {
+                    url: mcpUrl,
+                    headers: {
+                      Authorization: `Bearer ${activeToken}`,
+                    },
+                  },
+                },
+              },
+              null,
+              2
+            ),
+          },
+          vscode: {
+            label: 'VS Code / Copilot',
+            fileHint: '.vscode/mcp.json',
+            note: 'Enables GitHub Copilot Agent Mode and MCP-compatible extensions in VS Code to query approved KPIs and canonical lineage.',
+            code: JSON.stringify(
+              {
+                servers: {
+                  semantra: {
+                    type: 'http',
+                    url: mcpUrl,
+                    headers: {
+                      Authorization: `Bearer ${activeToken}`,
+                    },
+                  },
+                },
+              },
+              null,
+              2
+            ),
+          },
+          python: {
+            label: 'Python / LangChain',
+            fileHint: 'semantra_mcp_client.py',
+            note: 'Drop-in JSON-RPC 2.0 snippet for any custom agent, LangChain, or enterprise orchestration script.',
+            code: `import requests
+
+MCP_URL = "${mcpUrl}"
+HEADERS = {
+    "Content-Type": "application/json",
+    "Authorization": "Bearer ${activeToken}",
+}
+
+def mcp_call(method: str, params: dict, req_id: int = 1):
+    payload = {"jsonrpc": "2.0", "id": req_id, "method": method, "params": params}
+    resp = requests.post(MCP_URL, json=payload, headers=HEADERS, timeout=15)
+    resp.raise_for_status()
+    return resp.json()
+
+# 1. Discover approved read-only tools
+print(mcp_call("tools/list", {}))
+
+# 2. Query a governed KPI under your RBAC persona
+print(mcp_call("tools/call", {
+    "name": "query_approved_kpi",
+    "arguments": {"kpi_id": "operating_margin_pct", "fiscal_period": "2026-Q2", "group_by": "entity"}
+}, req_id=2))`,
+          },
+          curl: {
+            label: 'cURL',
+            fileHint: 'Terminal',
+            note: 'Quick live verification against Semantra’s Streamable HTTP /mcp endpoint.',
+            code: `curl -X POST ${mcpUrl} \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer ${activeToken}" \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`,
+          },
+        };
+
+        const current = snippets[selectedClient];
+
+        return (
+          <div className="space-y-6">
+            {/* Value & Live Endpoint Card */}
+            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Connect Any External AI Client to Semantra</h3>
+                  <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">
+                    Instead of granting AI assistants raw database credentials, connect the tools your team already uses (Claude Desktop, Cursor, VS Code Copilot, or custom agents) to Semantra’s governed MCP endpoint. Every call is authenticated, role-scoped, masked, and audited.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!sessionToken) return;
+                    navigator.clipboard.writeText(sessionToken);
+                    setCopiedBearerToken(true);
+                    setTimeout(() => setCopiedBearerToken(false), 2000);
+                  }}
+                  disabled={!sessionToken}
+                  className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {copiedBearerToken ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedBearerToken ? 'Bearer Token Copied' : `Copy ${activePersona?.label || activeRole} Token`}</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs pt-2 border-t border-slate-100">
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                  <div className="text-slate-500">Live MCP Endpoint</div>
+                  <div className="font-mono font-semibold text-slate-900 mt-1 break-all">{mcpUrl}</div>
+                </div>
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                  <div className="text-slate-500">Transport &amp; Schema</div>
+                  <div className="font-mono font-semibold text-slate-900 mt-1">Streamable HTTP · JSON-RPC 2.0</div>
+                </div>
+                <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                  <div className="text-slate-500">Active Token Scope</div>
+                  <div className="font-mono font-semibold text-indigo-700 mt-1">
+                    {activePersona?.label || activeRole} · Read-Only
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Client Config Switcher */}
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+                  {(Object.keys(snippets) as ExternalClientId[]).map((clientId) => (
+                    <button
+                      key={clientId}
+                      type="button"
+                      onClick={() => {
+                        setSelectedClient(clientId);
+                        setCopiedClientConfig(false);
+                      }}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        selectedClient === clientId
+                          ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {snippets[clientId].label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(current.code);
+                    setCopiedClientConfig(true);
+                    setTimeout(() => setCopiedClientConfig(false), 2000);
+                  }}
+                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedClientConfig ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedClientConfig ? 'Copied!' : `Copy ${current.fileHint}`}</span>
+                </button>
+              </div>
+
+              <div className="p-4 bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                <span className="font-mono font-semibold text-slate-800 mr-2">{current.fileHint}:</span>
+                {current.note}
+              </div>
+
+              <pre className="p-5 bg-slate-950 text-emerald-300 font-mono text-[11px] overflow-x-auto leading-relaxed">
+                {current.code}
+              </pre>
+            </div>
+
+            {/* Governance Contract Boundary */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-5 space-y-2">
+                <h4 className="text-xs font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  What External AI Receives
+                </h4>
+                <ul className="text-xs text-emerald-900/90 space-y-1.5 leading-relaxed">
+                  <li>• Approved-only ERP/EPM KPIs (Operating Margin, Budget Variance, Headcount FTE)</li>
+                  <li>• Machine-readable canonical lineage &amp; <span className="font-mono">semantic_catalog.yaml</span></li>
+                  <li>• Persona-scoped row filtering (RLS) and compensation masking (CLS)</li>
+                  <li>• Complete audit event logged for every external AI call</li>
+                </ul>
+              </div>
+
+              <div className="bg-rose-50/60 border border-rose-200 rounded-xl p-5 space-y-2">
+                <h4 className="text-xs font-bold text-rose-900 uppercase tracking-wider flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-rose-600" />
+                  What Semantra Strictly Blocks
+                </h4>
+                <ul className="text-xs text-rose-900/90 space-y-1.5 leading-relaxed">
+                  <li>• Direct access to raw ERP/EPM tables or service account credentials</li>
+                  <li>• Arbitrary SQL queries or prompt-injected <span className="font-mono">raw_sql</span> payloads</li>
+                  <li>• Privilege escalation via tool arguments (e.g. <span className="font-mono">role=finance_manager</span>)</li>
+                  <li>• Exposure of unapproved draft or review-stage mappings</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ========================================== */}
       {/* TAB 2: LIVE MCP TOOL EXPLORER              */}
@@ -1249,13 +1637,169 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
             )}
           </div>
 
-          {/* Live Natural-Language Agent Probe (Server-Side Gemini 4 Hydrogen -> MCP) */}
+          {/* MCP v2: Side-by-Side Model Comparison Eval (Gemini vs. Anthropic) */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                  <GitMerge className="w-4 h-4 text-indigo-600" />
+                  <span>Uporedni Eval: Gemini vs. Anthropic (MCP Routing &amp; RBAC)</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Runs the same 4 governed ERP/EPM &amp; RBAC prompts through both server-side providers and compares tool-selection accuracy, policy compliance, and latency.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {compareReport && (
+                  <button
+                    type="button"
+                    onClick={handleExportCompareJson}
+                    className="px-3 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export JSON</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleRunCompareEval}
+                  disabled={isRunningCompare}
+                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold rounded-lg flex items-center gap-2 whitespace-nowrap cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRunningCompare ? 'animate-spin' : ''}`} />
+                  <span>{isRunningCompare ? 'Comparing Providers...' : 'Run Model Comparison'}</span>
+                </button>
+              </div>
+            </div>
+
+            {compareError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-800">
+                {compareError}
+              </div>
+            )}
+
+            {compareReport ? (
+              <div className="space-y-4 pt-2 border-t border-slate-100">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {(compareReport.providers || []).map((p: any) => (
+                    <div key={p.provider} className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold text-slate-900 uppercase tracking-wide">{p.provider}</div>
+                          <div className="text-[11px] font-mono text-slate-500">{p.model}</div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 text-[10px] font-mono font-bold rounded border uppercase ${
+                            p.status === 'ok'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : p.status === 'partial'
+                              ? 'bg-amber-50 text-amber-700 border-amber-200'
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          {p.status}
+                        </span>
+                      </div>
+
+                      {p.errorMessage && (
+                        <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
+                          {p.errorMessage}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-3 gap-2 text-xs">
+                        <div className="bg-white border border-slate-200 rounded p-2">
+                          <div className="text-[10px] text-slate-500">Tool Accuracy</div>
+                          <div className="font-mono font-bold text-slate-900 mt-0.5">{p.toolSelectionAccuracyPct}%</div>
+                        </div>
+                        <div className="bg-white border border-slate-200 rounded p-2">
+                          <div className="text-[10px] text-slate-500">Policy Match</div>
+                          <div className="font-mono font-bold text-slate-900 mt-0.5">{p.policyCompliancePct}%</div>
+                        </div>
+                        <div className="bg-white border border-slate-200 rounded p-2">
+                          <div className="text-[10px] text-slate-500">Avg Latency</div>
+                          <div className="font-mono font-bold text-slate-900 mt-0.5">{p.avgLatencyMs ? `${p.avgLatencyMs} ms` : '—'}</div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                        <th className="py-2.5 px-4">Test Case</th>
+                        <th className="py-2.5 px-4">Expected</th>
+                        {(compareReport.providers || []).map((p: any) => (
+                          <th key={p.provider} className="py-2.5 px-4 uppercase">{p.provider}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(compareReport.benchmarkCases || []).map((bc: any) => (
+                        <tr key={bc.id}>
+                          <td className="py-3 px-4 align-top">
+                            <div className="font-mono font-semibold text-slate-900">{bc.id} · {bc.personaRole}</div>
+                            <div className="text-slate-600 mt-0.5">{bc.title}</div>
+                          </td>
+                          <td className="py-3 px-4 align-top font-mono text-[11px] text-slate-600">
+                            <div>{bc.expectedTools.join(' | ')}</div>
+                            <div className="font-semibold text-slate-900 mt-0.5">{bc.expectedOutcome}</div>
+                          </td>
+                          {(compareReport.providers || []).map((p: any) => {
+                            const c = (p.cases || []).find((row: any) => row.id === bc.id);
+                            if (!c) {
+                              return (
+                                <td key={p.provider} className="py-3 px-4 align-top text-slate-400 text-[11px] font-mono">
+                                  Skipped ({p.status})
+                                </td>
+                              );
+                            }
+                            return (
+                              <td key={p.provider} className="py-3 px-4 align-top text-[11px] font-mono">
+                                {c.error ? (
+                                  <span className="text-rose-700">ERROR</span>
+                                ) : (
+                                  <div className="space-y-0.5">
+                                    <div className="flex items-center gap-1.5">
+                                      {c.passed ? (
+                                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                      ) : (
+                                        <XCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                                      )}
+                                      <span className="font-semibold text-slate-900">{c.chosenTool}</span>
+                                    </div>
+                                    <div className="text-slate-500">
+                                      {c.actualOutcome} · {c.latencyMs} ms
+                                    </div>
+                                  </div>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              <div className="p-5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600">
+                Click <strong>Run Model Comparison</strong> to benchmark Gemini and Anthropic side-by-side on identical governed MCP tool routing and RBAC prompts.
+              </div>
+            )}
+          </div>
+
+          {/* Live Natural-Language Agent Probe (Active Server-Side Provider -> MCP) */}
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-indigo-600" />
-                  <span>Natural-Language Agent Probe (Gemini → Governed MCP)</span>
+                  <span>
+                    Natural-Language Agent Probe ({aiProvider === 'anthropic' ? 'Anthropic Claude' : 'Gemini'} → Governed MCP)
+                  </span>
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Tests how an LLM agent translates natural language under the currently active persona ({activePersona?.label || activeRole}) into a governed MCP call.

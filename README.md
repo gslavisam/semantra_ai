@@ -1,6 +1,8 @@
-# Semantra • Semantic Integration & Data Mapping Workbench
+# Semantra • Semantic Integration Workbench & Governed MCP Gateway
 
-**Semantra** is an enterprise-grade, deterministic-first semantic integration and data mapping workbench. It combines multi-signal heuristic ranking, bounded AI validation, canonical stewardship, and integration contract reverse-engineering in a unified full-stack application built with **React 18**, **TypeScript**, and **Express (Node.js)**.
+**Semantra** is an enterprise-grade, deterministic-first semantic integration workbench **and** a **Governed Model Context Protocol (MCP) Gateway**. It maps, validates, and governs canonical ERP/EPM data — and exposes approved KPIs and lineage to **any external AI client** (Claude Desktop, Cursor, VS Code Copilot, custom Python/LangChain agents) over a secure, role-scoped, read-only `/mcp` endpoint.
+
+Built with **React 18**, **TypeScript**, **Vite**, and **Express (Node.js)**.
 
 ---
 
@@ -62,26 +64,37 @@
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│                   React 18 Client (SPA)                  │
-│  - Vite + TypeScript + Tailwind CSS                      │
+│                 React 18 Client (SPA + PWA)              │
+│  - Vite + TypeScript + Tailwind CSS + vite-plugin-pwa    │
 │  - Lucide Icons + Motion (framer-motion)                 │
 │  - Deterministic Mapping & Heuristic Scoring Engine     │
-│  - 7-Step Reverse Engineering & Contract Synthesis       │
-│  - 3-Way Merge Conflict Wizard & Canonical Stewardship    │
+│  - Workspace / Catalog / Benchmarks / Governance         │
+│  - Architecture Studios & MCP Gateway Studio UI          │
 └────────────────────────────┬─────────────────────────────┘
-                             │  HTTP API Proxy / Middleware
+                             │  HTTP API / JSON-RPC 2.0 (/mcp)
 ┌────────────────────────────▼─────────────────────────────┐
 │                 Express Server (Node.js)                 │
 │  - Entry Point: server.ts (Port 3000)                    │
-│  - Secure Server-Side Google Gemini 3.8 API Integration  │
-│  - Health, Telemetry & Circuit Breaker API Endpoints     │
+│  - Multi-Provider AI Proxy (Gemini + Anthropic Claude)   │
+│  - Server-Side PII Masking & Circuit Breaker             │
+│  - Governed MCP Gateway (server/mcpGateway.ts, RBAC)     │
+│  - In-Memory Knowledge Sync (/api/knowledge/*)           │
 │  - Bundled Production CJS via esbuild                    │
 └──────────────────────────────────────────────────────────┘
 ```
 
-- **Frontend**: React 18, Vite, TypeScript, Tailwind CSS, `@google/genai` (server-side proxy), Lucide React, Motion.
-- **Backend / API**: Node.js, Express, esbuild.
-- **Bounded AI**: Google Gemini 3.8 (`gemini-3.8-flash`) for advisory explanations, contract analysis, and refinement suggestions (server-side proxying). Multi-provider support for OpenAI (GPT-6 Astra), Anthropic (Claude Sonnet 5), Local AI (Ollama & LM Studio), and Custom API gateways.
+- **Frontend**: React 18, Vite, TypeScript, Tailwind CSS, `vite-plugin-pwa`, Lucide React, Motion.
+- **Backend / API**: Node.js, Express 5, `server.ts`, `server/mcpGateway.ts`, esbuild.
+- **Bounded AI (Server-Side Secrets Only)**:
+  - **Google Gemini**: `gemini-4-hydrogen` via `GEMINI_API_KEY` (`@google/genai`).
+  - **Anthropic Claude**: configurable via `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` (Messages API v1 via native `fetch`).
+  - No API keys are entered in the UI, returned by `/api/health`, or stored in `localStorage`.
+- **MCP Gateway**: Streamable HTTP JSON-RPC 2.0 endpoint at `/mcp` plus `/api/mcp/*` session, overview, sync, audit, Eval (`8/8`), and live NL probe routes with server-enforced RBAC (`finance_manager`, `analyst`, `restricted_user`).
+
+### Live Backend vs. Client-Side State
+- **Live Server-Backed**: AI proxy routes (`/api/ai/*`), server health & Secrets status (`GET /api/health`), live connection check (`POST /api/ai/test-connection`), PII masking & circuit breaker APIs, and Governed MCP Gateway (`/mcp`, `/api/mcp/*`).
+- **Client-Side / `localStorage` (DB Deferred)**: Workspace mappings, Catalog, Benchmarks, Governance drafts/overlays, and Contract Reverse Engineering persist in browser `localStorage` (`semantra_*` keys). Server-side MCP audit logs, sessions, and `/api/knowledge/*` mirrors are currently in-memory and reset on server restart (persistent database integration is planned for a future iteration).
+- **Interactive Sandbox Studios**: `SchemaDriftStudio`, `JsonSchemaCoercionStudio`, `EntityResolutionStudio`, `TransactionalOutboxStudio`, `MultiProtocolTranslationStudio`, `HumanInTheLoopExecutionConsole`, and the mTLS/HSM/OpenAPI tabs inside `SystemConfigView` run client-side simulations without external Kafka, CDC, Redis, or HSM services.
 
 ---
 
@@ -89,70 +102,64 @@
 
 ### Prerequisites
 - Node.js (v18+ or v20+ recommended)
-- npm or yarn
+- npm
 
 ### Installation
 ```bash
-# Clone the repository
-git clone <repo-url>
-cd semantra
-
-# Install dependencies
 npm install
 ```
 
-### Environment Variables
-Create a `.env` file based on `.env.example`:
+### Environment Variables (Server-Side Secrets)
+Copy `.env.example` or configure variables in your hosting environment (**Settings → Secrets**):
 ```env
-# Server-side Google Gemini API Key
 GEMINI_API_KEY=your_gemini_api_key_here
+ANTHROPIC_API_KEY=your_anthropic_api_key_here
+ANTHROPIC_MODEL=claude-haiku-5-5
 ```
 
-### Development Server
+### Scripts
 ```bash
-npm run dev
-```
-The application will be available at `http://localhost:3000`.
-
-### Production Build & Run
-```bash
-# Compile client assets with Vite and bundle the Express server with esbuild
-npm run build
-
-# Start production server
-npm start
+npm run dev        # Start Express + Vite dev server on http://localhost:3000
+npm run build      # Build frontend (dist/) and bundle server (dist/server.cjs)
+npm start          # Run production server
+npm run lint       # TypeScript structural/syntax/import check (noUnused disabled)
+npm run typecheck  # Full strict TypeScript check (tsc --noEmit)
 ```
 
 ---
 
-## 📁 Project Structure
+## 📁 Active Project Structure
 
 ```
 ├── src/
-│   ├── components/            # React UI components & views
-│   │   ├── Workspace.tsx       # Primary mapping & profiling workbench (Pipeline Steps 1-6)
-│   │   ├── HumanInTheLoopExecutionConsole.tsx # 4-Stage HITL Dry-Run & Verified Commit Engine
-│   │   ├── ReverseEngineeringView.tsx # 7-Step contract reverse engineering engine
-│   │   ├── CanonicalConsole.tsx# Canonical glossary & 3-Way Merge wizard
-│   │   ├── DataContractGitOpsStudio.tsx # ODCS Data Contracts & GitOps CI/CD
-│   │   ├── ImportEnrichmentStudio.tsx   # Schema grid ingestion & AI semantic enrichment
-│   │   ├── MtlsHsmSecurityStudio.tsx    # mTLS + ABAC + HSM Zero-Trust security triad
-│   │   ├── CatalogView.tsx     # Integration catalog & asset reuse
-│   │   ├── BenchmarkView.tsx   # Scoring benchmarks & correction metrics
-│   │   ├── SystemConfigView.tsx# Observability, config & circuit breaker
-│   │   ├── HelpModal.tsx       # In-app interactive documentation console (14 sections)
+│   ├── components/
+│   │   ├── WorkspaceSetup.tsx / WorkspaceReview.tsx / WorkspaceDecisions.tsx
+│   │   ├── WorkspaceOutput.tsx / WorkspaceBAReport.tsx
+│   │   ├── ContractReverseEngineeringView.tsx
+│   │   ├── CatalogView.tsx / BenchmarksView.tsx / AdminView.tsx
+│   │   ├── McpGatewayStudio.tsx               # Governed MCP Gateway, RBAC & Eval UI
+│   │   ├── HumanInTheLoopExecutionConsole.tsx # Dry-run & exception gate console
+│   │   ├── SchemaDriftStudio.tsx / JsonSchemaCoercionStudio.tsx
+│   │   ├── EntityResolutionStudio.tsx / TransactionalOutboxStudio.tsx
+│   │   ├── MultiProtocolTranslationStudio.tsx / ImportEnrichmentStudio.tsx
+│   │   ├── SystemConfigView.tsx               # AI provider selector, Secrets status & ping
+│   │   ├── SemantraCopilot.tsx                # Context-aware floating AI Copilot
+│   │   ├── PWAInstallButton.tsx / HelpModal.tsx / Sidebar.tsx
 │   │   └── ...
-│   ├── types.ts               # Core TypeScript interfaces & schemas
-│   ├── main.tsx               # Client entry point
-│   ├── index.css              # Tailwind CSS styles
-│   └── ...
-├── server.ts                  # Express backend & Gemini API proxy
-├── help.md                    # Serbian documentation & spec reference
-├── help.en.md                 # English documentation & spec reference
-├── package.json               # Dependencies & build scripts
-├── tsconfig.json              # TypeScript configuration
-└── vite.config.ts             # Vite build configuration
+│   ├── hooks/usePWAInstall.ts                 # PWA install prompt hook
+│   ├── utils/aiEnrichmentService.ts           # Enrichment client forwarding active provider
+│   ├── types.ts                               # Core TypeScript interfaces
+│   └── App.tsx                                # Main shell & localStorage state
+├── server/
+│   └── mcpGateway.ts                          # MCP JSON-RPC tools, RBAC & Eval harness
+├── server.ts                                  # Express backend, AI proxy & /mcp routes
+├── public/                                    # PWA icons & favicon
+├── package.json                               # Scripts & dependencies
+├── tsconfig.json                              # TypeScript config
+└── vite.config.ts                             # Vite + vite-plugin-pwa config
 ```
+
+> **Note:** Documentation files under `project_docs/` and `AGENTS.md` describe the earlier Python FastAPI + Streamlit + SQLite edition of Semantra. This README reflects the active **React 18 + Vite + Express + MCP** application.
 
 ---
 

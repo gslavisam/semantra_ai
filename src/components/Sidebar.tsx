@@ -20,6 +20,7 @@ import { SemantraCopilot } from './SemantraCopilot';
 interface SidebarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
+  activeProvider?: string;
   activeModelName?: string;
   onOpenHelp?: () => void;
   mappingCount?: number;
@@ -32,6 +33,7 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({ 
   activeTab, 
   setActiveTab, 
+  activeProvider = 'gemini',
   activeModelName = 'gemini-4-hydrogen', 
   onOpenHelp,
   mappingCount = 5,
@@ -45,6 +47,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'catalog', label: 'Catalog', icon: SearchCode, description: 'Approved Concept Reuse' },
     { id: 'benchmarks', label: 'Benchmarks', icon: TrendingUp, description: 'Evaluation & Impact' },
     { id: 'admin', label: 'Governance', icon: ShieldCheck, description: 'Canonical Console' },
+    { id: 'mcp_gateway', label: 'MCP Gateway', icon: Terminal, description: 'External AI Gateway & RBAC' },
     { id: 'system', label: 'AI & System Settings', icon: Settings, description: 'Models & API Contract' }
   ];
 
@@ -54,8 +57,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'type_coercion', label: 'Type Coercion Studio', icon: FileCheck, description: 'Strict ISO & Numeric Casting' },
     { id: 'entity_resolution', label: 'Entity Resolution', icon: Users, description: 'Golden Records & Fuzzy Dedup' },
     { id: 'transactional_outbox', label: 'Transactional Outbox', icon: Radio, description: 'CDC Debezium & Kafka Relay' },
-    { id: 'protocol_translation', label: 'Multi-Protocol Studio', icon: ArrowLeftRight, description: 'GraphQL AST ⇄ gRPC FieldMask' },
-    { id: 'mcp_gateway', label: 'MCP Gateway Studio', icon: Terminal, description: 'Governed KPI & RBAC MCP' }
+    { id: 'protocol_translation', label: 'Multi-Protocol Studio', icon: ArrowLeftRight, description: 'GraphQL AST ⇄ gRPC FieldMask' }
   ];
 
   const isAnyStudioActive = enterpriseLabItems.some(item => item.id === activeTab);
@@ -71,7 +73,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
           <div>
             <h1 className="font-sans font-bold text-lg text-white leading-none tracking-tight">Semantra</h1>
-            <span className="font-mono text-[10px] text-slate-500 uppercase tracking-widest">v1.3 Workbench</span>
+            <span className="font-mono text-[10px] text-slate-500 uppercase tracking-widest">v2.0 Workbench</span>
           </div>
         </div>
 
@@ -175,33 +177,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
           activeBranch={activeBranch}
           selectedPreset={selectedPreset}
           onNavigateTab={setActiveTab}
+          aiProvider={activeProvider}
+          aiModelName={activeModelName}
         />
 
         {onOpenHelp && (
           <button 
             onClick={onOpenHelp}
             className="w-full flex items-center justify-between px-4 py-2 text-xs text-emerald-400 hover:bg-emerald-950/40 rounded-lg hover:text-emerald-300 text-left transition-colors font-medium border border-emerald-900/40"
-            title="Open Semantra Help Documentation (help.en.md)"
+            title="Open Semantra Help Documentation"
           >
             <div className="flex items-center gap-2.5">
               <HelpCircle className="w-4 h-4 text-emerald-400" />
-              <span>Help (help.en.md)</span>
+              <span>Help &amp; Docs</span>
             </div>
             <span className="text-[9px] font-mono bg-emerald-900/60 text-emerald-300 px-1.5 py-0.5 rounded uppercase">Docs</span>
           </button>
         )}
 
-        <div className="px-4 py-2 text-[10px] font-mono text-slate-500 bg-slate-950/60 rounded-lg my-1 space-y-1">
-          <div className="flex justify-between items-center">
+        <div className="px-4 py-2 text-[10px] font-mono text-slate-500 bg-slate-950/60 rounded-lg my-1">
+          <div className="flex justify-between items-center gap-2">
             <span className="text-slate-400">MODEL:</span>
-            <span className="text-emerald-400 font-bold truncate max-w-[100px]">{activeModelName}</span>
-          </div>
-          <div className="flex justify-between items-center text-[9px]">
-            <span>PORT: 3000</span>
-            <span className="text-emerald-500 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              ONLINE
-            </span>
+            <span className="text-emerald-400 font-bold truncate max-w-[130px]" title={activeModelName}>{activeModelName}</span>
           </div>
         </div>
       </div>

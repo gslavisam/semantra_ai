@@ -29,6 +29,17 @@ export async function requestAIEnrichment(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 12000);
 
+    let activeProvider: string | undefined;
+    let activeModelName: string | undefined;
+    try {
+      const saved = localStorage.getItem('semantra_ai_config_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed?.provider === 'string') activeProvider = parsed.provider;
+        if (typeof parsed?.modelName === 'string') activeModelName = parsed.modelName;
+      }
+    } catch {}
+
     const response = await fetch('/api/ai/enrich-metadata', {
       method: 'POST',
       headers: {
@@ -37,7 +48,9 @@ export async function requestAIEnrichment(
       body: JSON.stringify({
         type,
         items,
-        catalogContext
+        catalogContext,
+        provider: activeProvider,
+        modelName: activeModelName
       }),
       signal: controller.signal
     });

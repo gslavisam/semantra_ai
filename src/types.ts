@@ -13,7 +13,18 @@ export interface RRFBreakdown {
   k: number;
 }
 
-export type MappingSignal = 'name' | 'semantic' | 'knowledge' | 'canonical' | 'correction' | 'llm';
+export type MappingSignal =
+  | 'name'
+  | 'semantic'
+  | 'knowledge'
+  | 'canonical'
+  | 'correction'
+  | 'llm'
+  | 'transformation'
+  | 'companion'
+  | 'rule'
+  | 'EXACT_NAME'
+  | 'CANONICAL_SYNONYM';
 
 export type DecisionStatus = 'accepted' | 'needs_review' | 'rejected';
 export type MappingType = 'Direct mapping' | 'Derived value' | 'Fixed value' | 'N/A' | 'Target managed';
@@ -30,6 +41,7 @@ export interface MappingRow {
   score: number;
   signals: MappingSignal[];
   explanation: string;
+  conceptName?: string;
   llmNotes?: string;
   transformation?: string;
   transformationCode?: string;
@@ -37,6 +49,10 @@ export interface MappingRow {
   isApproved?: boolean;
   decisionStatus?: DecisionStatus;
   mappingType?: MappingType;
+  originalScore?: number;
+  previousTargetField?: string;
+  previousTargetDesc?: string;
+  previousTargetType?: string;
 }
 
 export interface DecisionProposal {
@@ -155,7 +171,6 @@ export interface AIModelConfig {
   provider: AIProvider;
   modelName: string;
   localEngine?: LocalAIEngine;
-  apiKey?: string;
   baseUrl?: string;
   temperature: number;
   topP: number;
@@ -314,21 +329,47 @@ export interface StewardshipAuditRecord {
 // ==========================================
 export interface ContractRelationship {
   id: string;
-  fromEntity: string;
-  fromField: string;
-  toEntity: string;
-  toField: string;
-  cardinality: '1:1' | '1:N' | 'N:M';
+  fromEntity?: string;
+  fromField?: string;
+  toEntity?: string;
+  toField?: string;
+  sourceEntity?: string;
+  sourceField?: string;
+  targetEntity?: string;
+  targetField?: string;
+  relationType?: string;
+  cardinality: '1:1' | '1:N' | 'N:1' | 'N:M';
   constraintName?: string;
+  onDeleteAction?: string;
+  confidence?: number;
+  discoveryMethod?: string;
+  description?: string;
 }
 
 export interface ContractConstraint {
   id: string;
-  fieldName: string;
-  constraintType: 'NOT NULL' | 'UNIQUE' | 'PRIMARY KEY' | 'CHECK' | 'FOREIGN KEY' | 'REGEX' | 'ENUM';
+  fieldName?: string;
+  entityKey?: string;
+  fieldKey?: string;
+  constraintType:
+    | 'NOT NULL'
+    | 'NOT_NULL'
+    | 'UNIQUE'
+    | 'PRIMARY KEY'
+    | 'PRIMARY_KEY'
+    | 'CHECK'
+    | 'FOREIGN KEY'
+    | 'FOREIGN_KEY'
+    | 'REGEX'
+    | 'ENUM'
+    | 'ENUM_SET'
+    | 'PII_MASKED';
   expression: string;
-  severity: 'error' | 'warning';
-  assertionCandidate: boolean;
+  severity: 'error' | 'warning' | 'fatal';
+  enforcementLevel?: string;
+  rationale?: string;
+  assertionCandidate?: boolean;
+  isSyncedToAssertion?: boolean;
   generatedAssertionRule?: string;
 }
 

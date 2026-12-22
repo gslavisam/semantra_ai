@@ -178,7 +178,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                       Mapping Signals and Scoring Reference
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
-                      backend/app/services/mapping_service.py
+                      src/components/WorkspaceSetup.tsx • server.ts
                     </span>
                   </div>
                   <p className="text-slate-400 text-xs mt-1">
@@ -558,7 +558,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                       Canonical, Knowledge, Overlay & Runtime Mental Model
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
-                      backend/app/services/metadata_knowledge_service.py
+                      src/components/AdminView.tsx • server/mcpGateway.ts
                     </span>
                   </div>
                   <p className="text-slate-400 text-xs mt-1">
@@ -800,7 +800,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                       3. Semantra Architecture & Core Overview
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
-                      backend/app/main.py
+                      server.ts • server/mcpGateway.ts
                     </span>
                   </div>
                   <p className="text-slate-400 text-xs mt-1">Authoritative architectural guide for Semantra Pilot-Ready Semantic Integration Workbench.</p>
@@ -841,7 +841,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                       Backend Contract Governance
                     </h5>
                     <p className="text-slate-400 text-[11px] leading-relaxed">
-                      Governance checks are enforced in backend REST contracts (<code className="text-cyan-300 font-mono text-[10px]">backend/app/api/routes</code>), not merely in UI validation logic, ensuring zero silent bypasses.
+                      MCP access controls and AI proxy checks are enforced server-side in Express (<code className="text-cyan-300 font-mono text-[10px]">server.ts</code> &amp; <code className="text-cyan-300 font-mono text-[10px]">server/mcpGateway.ts</code>), keeping API keys strictly in server Secrets.
                     </p>
                   </div>
 
@@ -856,32 +856,32 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   </div>
                 </div>
 
-                {/* Key Backend & UI Modules */}
+                {/* Key Express Backend & React UI Modules */}
                 <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
                   <h4 className="text-xs font-bold text-slate-100 uppercase tracking-wider font-mono flex items-center gap-2">
                     <Terminal className="w-4 h-4 text-emerald-400" />
-                    Key Python Backend Services & UI Modules
+                    Active Backend &amp; UI Modules (React + Express + MCP)
                   </h4>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs font-mono">
                     <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
-                      <span className="text-emerald-400 font-bold block">backend/app/services/mapping_service.py</span>
-                      <span className="text-[10px] text-slate-400 font-sans">Multi-signal heuristic scoring, candidate ranking, and bipartite matching engine.</span>
+                      <span className="text-emerald-400 font-bold block">server.ts</span>
+                      <span className="text-[10px] text-slate-400 font-sans">Express 5 server, Gemini 4 Hydrogen &amp; Anthropic Claude proxy, PII masking, circuit breaker, and /api/knowledge/* endpoints.</span>
                     </div>
 
                     <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
-                      <span className="text-cyan-400 font-bold block">backend/app/services/metadata_knowledge_service.py</span>
-                      <span className="text-[10px] text-slate-400 font-sans">Canonical glossary, knowledge concept runtime, and active overlay composition.</span>
+                      <span className="text-cyan-400 font-bold block">server/mcpGateway.ts</span>
+                      <span className="text-[10px] text-slate-400 font-sans">Streamable HTTP JSON-RPC 2.0 MCP server (/mcp), RBAC personas, row/column masking, audit log, and Eval harness.</span>
                     </div>
 
                     <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
-                      <span className="text-indigo-400 font-bold block">backend/app/services/mapping_job_service.py</span>
-                      <span className="text-[10px] text-slate-400 font-sans">Asynchronous batch mapping execution, status tracking, and thread worker management.</span>
+                      <span className="text-indigo-400 font-bold block">src/components/WorkspaceSetup.tsx</span>
+                      <span className="text-[10px] text-slate-400 font-sans">Multi-format schema ingestion, companion metadata profiling, and multi-signal deterministic scoring engine.</span>
                     </div>
 
                     <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
-                      <span className="text-purple-400 font-bold block">backend/app/services/persistence_service.py</span>
-                      <span className="text-[10px] text-slate-400 font-sans">SQLite database interface (<code className="text-purple-300">semantra.sqlite3</code>) for durable workspace state.</span>
+                      <span className="text-purple-400 font-bold block">Browser localStorage + In-Memory Server</span>
+                      <span className="text-[10px] text-slate-400 font-sans">Workspace/Governance state persists in localStorage; MCP audit &amp; synced concepts run in memory (persistent DB planned next).</span>
                     </div>
                   </div>
                 </div>
@@ -1212,7 +1212,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                       5. Bounded AI Gate, Surfaces & Execution Use Cases
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-indigo-500/10 text-indigo-400 border border-indigo-500/30 rounded">
-                      backend/app/services/mapping_service.py
+                      server.ts (/api/ai/*)
                     </span>
                   </div>
                   <p className="text-slate-400 text-xs mt-1">Comprehensive breakdown of all Bounded AI surfaces, execution gates, guardrail rules, and arbitration logic across Semantra.</p>
@@ -1754,7 +1754,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                       6. Governance, Canonical Glossary & Knowledge Runtime
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
-                      backend/app/services/metadata_knowledge_service.py
+                      src/components/AdminView.tsx • server.ts
                     </span>
                   </div>
                   <p className="text-slate-400 text-xs mt-1">
@@ -1769,7 +1769,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                     Canonical & Knowledge Runtime Model (<code className="text-emerald-400 font-mono text-[10px]">KnowledgeRuntimeStatus</code>)
                   </h4>
                   <p className="text-slate-300 text-xs leading-relaxed">
-                    The Governance surface provides enterprise data stewards and architects with full control over Semantra's DB-first canonical runtime (persisted in <code className="text-emerald-300 font-mono text-[10px]">semantra.sqlite3</code>). The runtime dynamically fuses the base master canonical glossary with active overlay layers to serve heuristic and semantic mapping queries in real time.
+                    The Governance surface provides enterprise data stewards and architects with full control over Semantra's canonical glossary and overlay layers (currently persisted client-side in <code className="text-emerald-300 font-mono text-[10px]">localStorage</code> with an in-memory server mirror via <code className="text-emerald-300 font-mono text-[10px]">/api/knowledge/*</code>; durable database persistence is planned for a future iteration). The runtime dynamically fuses the base master canonical glossary with active overlay layers to serve heuristic and semantic mapping queries in real time.
                   </p>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-1">

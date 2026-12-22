@@ -110,14 +110,14 @@ export const WorkspaceDecisions: React.FC<WorkspaceDecisionsProps> = ({
     
     setAcceptedRows(prev => ({ ...prev, [id]: nextAccepted }));
     
-    // Update the mapping's score, confidence AND isApproved flag
+    // Update approval status without overwriting the original engine confidence score
     setMappings(rows => rows.map(r => {
       if (r.id === id) {
         return {
           ...r,
+          originalScore: r.originalScore ?? r.score,
           isApproved: nextAccepted,
-          score: nextAccepted ? 1.0 : r.score,
-          confidence: nextAccepted ? 'high' : r.confidence
+          decisionStatus: nextAccepted ? 'accepted' : 'needs_review'
         };
       }
       return r;
@@ -133,9 +133,9 @@ export const WorkspaceDecisions: React.FC<WorkspaceDecisionsProps> = ({
     setAcceptedRows(newAccepted);
     setMappings(rows => rows.map(r => ({
       ...r,
+      originalScore: r.originalScore ?? r.score,
       isApproved: true,
-      score: 1.0,
-      confidence: 'high'
+      decisionStatus: 'accepted'
     })));
   };
 
@@ -161,12 +161,12 @@ export const WorkspaceDecisions: React.FC<WorkspaceDecisionsProps> = ({
       if (row.id === rowId) {
         return {
           ...row,
+          originalScore: row.originalScore ?? row.score,
           targetField: newTargetField,
           targetDesc: selectedFieldObj?.desc || row.targetDesc,
           targetType: selectedFieldObj?.type || row.targetType,
-          confidence: 'high',
-          score: 1.0, // Manual adjustments are considered 100% gold mapping
           isApproved: true,
+          decisionStatus: 'accepted',
           signals: Array.from(new Set([...row.signals, 'correction'] as const))
         };
       }
@@ -177,17 +177,32 @@ export const WorkspaceDecisions: React.FC<WorkspaceDecisionsProps> = ({
     setAcceptedRows(prev => ({ ...prev, [rowId]: true }));
   };
 
-  // Toggle Virtual target setting
+  // Toggle Virtual target setting while preserving and restoring the prior target field
   const handleToggleVirtual = (rowId: string) => {
     setMappings(rows => rows.map(row => {
       if (row.id === rowId) {
         const isVirtual = !row.isVirtual;
+        if (isVirtual) {
+          return {
+            ...row,
+            isVirtual: true,
+            previousTargetField: row.targetField,
+            previousTargetDesc: row.targetDesc,
+            previousTargetType: row.targetType,
+            targetField: 'VIRTUAL_CONCEPT_OVERLAY',
+            targetDesc: 'Advisory virtual semantic layout',
+            targetType: 'VIRTUAL'
+          };
+        }
+        const fallbackField = allAvailableTargetFields[0]?.field || 'UNMAPPED';
+        const fallbackType = allAvailableTargetFields[0]?.type || 'VARCHAR(50)';
+        const fallbackDesc = allAvailableTargetFields[0]?.desc || 'Restored target field';
         return {
           ...row,
-          isVirtual,
-          targetField: isVirtual ? 'VIRTUAL_CONCEPT_OVERLAY' : 'customer_id',
-          targetDesc: isVirtual ? 'Advisory virtual semantic layout' : 'Canonical customer identifier',
-          targetType: isVirtual ? 'VIRTUAL' : 'VARCHAR(20)'
+          isVirtual: false,
+          targetField: row.previousTargetField || fallbackField,
+          targetDesc: row.previousTargetDesc || fallbackDesc,
+          targetType: row.previousTargetType || fallbackType
         };
       }
       return row;
@@ -251,13 +266,13 @@ export const WorkspaceDecisions: React.FC<WorkspaceDecisionsProps> = ({
           <div>
             <h2 className="text-base font-sans font-semibold tracking-tight leading-snug">
               {isReadyForOutput 
-                ? 'Governance Clearance Achieved!' 
-                : 'Workspace Decisions Gating Active'}
+                ? 'Governance Clearance Achieved' 
+                : 'Pending Analyst Sign-Off'}
             </h2>
-            <p className="text-xs text-slate-500 mt-1 max-w-xl leading-relaxed">
+            <p className="text-xs text-slate-600 mt-1 max-w-xl leading-relaxed">
               {isReadyForOutput 
-                ? 'All mapping rows have been successfully accepted and validated. Downstream code generation lanes (Pandas, PySpark, dbt) and transformation test assertions are fully unlocked.'
-                : `You have ${unacceptedCount} outstanding mappings awaiting analyst verification. Accept and lock each row below to satisfy Semantra's code generation governance gateways.`}
+                ? 'All mapping rows have been accepted. Downstream code generation lanes (Pandas, PySpark, dbt) and reports reflect verified decisions.'
+                : `${unacceptedCount} mapping${unacceptedCount === 1 ? '' : 's'} still await analyst verification. You can preview Code Output at any time, but sign off on each row before promoting to the Enterprise Catalog.`}
             </p>
           </div>
         </div>

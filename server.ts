@@ -15,6 +15,8 @@ import {
   runMcpEvalSuite,
   getGatewayOverview,
   getAuditLogs,
+  exportSemanticCatalogYaml,
+  MCP_COMPARE_EVAL_CASES,
 } from "./server/mcpGateway";
 
 // ==========================================
@@ -245,13 +247,171 @@ async function startServer() {
     return aiClient;
   }
 
-  // Health check API
+  // Server-side AI Provider helpers (API keys are read strictly from process.env)
+  type SupportedAIProvider = "gemini" | "anthropic";
+
+  function resolveAIProvider(requested?: unknown): SupportedAIProvider {
+    if (requested === "anthropic") return "anthropic";
+    if (requested === "gemini") return "gemini";
+    if (process.env.ANTHROPIC_API_KEY?.trim() && !process.env.GEMINI_API_KEY?.trim()) {
+      return "anthropic";
+    }
+    return "gemini";
+  }
+
+  function getServerGeminiModel(requestedModel?: unknown): string {
+    if (typeof requestedModel === "string") {
+      const trimmed = requestedModel.trim();
+      if (/^gemini-[a-zA-Z0-9._-]+$/.test(trimmed)) return trimmed;
+    }
+    return "gemini-4-hydrogen";
+  }
+
+  function getServerAnthropicModel(requestedModel?: unknown): string {
+    const envModel = process.env.ANTHROPIC_MODEL?.trim();
+    if (envModel) return envModel;
+    if (typeof requestedModel === "string") {
+      const trimmed = requestedModel.trim();
+      if (/^claude-[a-zA-Z0-9._-]+$/.test(trimmed)) return trimmed;
+    }
+    return "claude-sonnet-4-5";
+  }
+
+  function stripJsonCodeFence(raw: string): string {
+    const trimmed = raw.trim();
+    const fenceMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+    return fenceMatch ? fenceMatch[1].trim() : trimmed;
+  }
+
+  async function callAnthropicMessages(params: {
+    system?: string;
+    userPrompt: string;
+    maxTokens?: number;
+    model?: unknown;
+    expectJson?: boolean;
+  }): Promise<{ text: string; model: string }> {
+    const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+    if (!apiKey) {
+      throw new Error("ANTHROPIC_API_KEY environment variable is not set.");
+    }
+    const model = getServerAnthropicModel(params.model);
+    const systemText = params.expectJson
+      ? `${params.system ? params.system + "\n\n" : ""}CRITICAL: Respond ONLY with raw valid JSON matching the requested schema. Do not include markdown fences or explanatory text outside the JSON object.`
+      : params.system;
+
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: params.maxTokens ?? 4096,
+        ...(systemText ? { system: systemText } : {}),
+        messages: [{ role: "user", content: params.userPrompt }],
+      }),
+    });
+
+    if (!response.ok) {
+      let detail = response.statusText || "Request failed";
+      try {
+        const errBody: any = await response.json();
+        if (errBody?.error?.message && typeof errBody.error.message === "string") {
+          detail = errBody.error.message;
+        }
+      } catch {
+        // Ignore JSON parse errors on error body
+      }
+      throw new Error(`Anthropic API error (${response.status}): ${detail}`);
+    }
+
+    const data: any = await response.json();
+    const textBlocks = Array.isArray(data?.content)
+      ? data.content
+          .filter((block: any) => block?.type === "text" && typeof block?.text === "string")
+          .map((block: any) => block.text)
+      : [];
+    const combined = textBlocks.join("\n").trim();
+    return {
+      text: params.expectJson ? stripJsonCodeFence(combined) : combined,
+      model,
+    };
+  }
+
+  // Health check API (strictly returns booleans and non-secret model names)
   app.get("/api/health", (req, res) => {
     res.json({
       status: "ok",
-      hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+      hasGeminiKey: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      hasAnthropicKey: Boolean(process.env.ANTHROPIC_API_KEY?.trim()),
+      anthropicModel: process.env.ANTHROPIC_MODEL?.trim() || null,
+      hasOpenAIKey: Boolean(
+        process.env.SEMANTRA_OPENAI_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim()
+      ),
       circuitBreaker: serverCircuitBreaker.getMetrics(),
     });
+  });
+
+  // Live server-side connection test (never accepts API keys from client)
+  app.post("/api/ai/test-connection", async (req, res) => {
+    const provider = resolveAIProvider(req.body?.provider);
+    const requestedModel = req.body?.modelName;
+    const startedAt = Date.now();
+
+    try {
+      if (provider === "anthropic") {
+        if (!process.env.ANTHROPIC_API_KEY?.trim()) {
+          return res.status(400).json({
+            ok: false,
+            provider,
+            error: "ANTHROPIC_API_KEY is not configured in server secrets.",
+          });
+        }
+        const result = await callAnthropicMessages({
+          system: "Reply with OK only.",
+          userPrompt: "Connection check. Reply with OK.",
+          maxTokens: 24,
+          model: requestedModel,
+        });
+        return res.json({
+          ok: true,
+          provider,
+          model: result.model,
+          latencyMs: Date.now() - startedAt,
+          reply: result.text.slice(0, 80) || "OK",
+        });
+      }
+
+      if (!process.env.GEMINI_API_KEY?.trim()) {
+        return res.status(400).json({
+          ok: false,
+          provider,
+          error: "GEMINI_API_KEY is not configured in server secrets.",
+        });
+      }
+      const model = getServerGeminiModel(requestedModel);
+      const ai = getAIClient();
+      const response = await ai.models.generateContent({
+        model,
+        contents: "Connection check. Reply with OK.",
+      });
+      return res.json({
+        ok: true,
+        provider,
+        model,
+        latencyMs: Date.now() - startedAt,
+        reply: (response.text || "OK").trim().slice(0, 80),
+      });
+    } catch (err: any) {
+      return res.status(502).json({
+        ok: false,
+        provider,
+        latencyMs: Date.now() - startedAt,
+        error: err?.message || "Connection test failed.",
+      });
+    }
   });
 
   // Circuit Breaker Status Endpoint
@@ -288,7 +448,8 @@ async function startServer() {
   // AI Companion Metadata Analysis API (with PII Masking & Circuit Breaker)
   app.post("/api/ai/analyze-companion", async (req, res) => {
     try {
-      const { fileName, fileContent, fields } = req.body;
+      const { fileName, fileContent, fields, provider: requestedProvider, modelName } = req.body;
+      const provider = resolveAIProvider(requestedProvider);
 
       // 1. Sanitize incoming inputs for PII
       const piiCheck = maskServerPII({ fileName, fileContent, fields });
@@ -336,12 +497,9 @@ async function startServer() {
       };
 
       // 3. Execute via Circuit Breaker
+      let usedModel = provider === "anthropic" ? getServerAnthropicModel(modelName) : getServerGeminiModel(modelName);
       const execution = await serverCircuitBreaker.execute(async () => {
-        if (!process.env.GEMINI_API_KEY) {
-          throw new Error("GEMINI_API_KEY is not set.");
-        }
-
-        const ai = getAIClient();
+        const systemInstruction = "You are an enterprise data integration expert analyzing metadata specifications, SAP data dictionaries, and companion JSON/CSV/DDL schema files.";
         const prompt = `You are Semantra's Bounded AI Metadata & Data Dictionary Analyzer.
 Analyze the provided companion specification/metadata file ("${safeData.fileName || 'Companion Spec'}") and extract precise field descriptions, inferred data types, semantic categories, and business logic for each field.
 
@@ -354,11 +512,29 @@ ${JSON.stringify(safeData.fields || [])}
 Perform deep semantic extraction. Identify domain concepts (e.g. SAP KUNNR = Customer Number, VKORG = Sales Org, turnover/promet = monetary amount).
 Semantic Categories MUST be one of: 'datetime', 'monetary', 'classification', 'customer', 'identifier', 'quantity', 'status', 'text', 'other'.`;
 
+        if (provider === "anthropic") {
+          const schemaHint = `\n\nReturn JSON with shape: {"fieldAnalyses": [{"fieldName": string, "description": string, "dataType": string, "semanticCategory": string, "synonyms": string[], "businessRules": string, "confidence": number}], "summary": string, "domainContext": string}`;
+          const resAnthropic = await callAnthropicMessages({
+            system: systemInstruction,
+            userPrompt: prompt + schemaHint,
+            model: modelName,
+            expectJson: true,
+          });
+          usedModel = resAnthropic.model;
+          return JSON.parse(resAnthropic.text || "{}");
+        }
+
+        if (!process.env.GEMINI_API_KEY?.trim()) {
+          throw new Error("GEMINI_API_KEY is not set.");
+        }
+
+        const ai = getAIClient();
+        usedModel = getServerGeminiModel(modelName);
         const response = await ai.models.generateContent({
-          model: "gemini-4-hydrogen",
+          model: usedModel,
           contents: prompt,
           config: {
-            systemInstruction: "You are an enterprise data integration expert analyzing metadata specifications, SAP data dictionaries, and companion JSON/CSV/DDL schema files.",
+            systemInstruction,
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,
@@ -391,6 +567,8 @@ Semantic Categories MUST be one of: 'datetime', 'monetary', 'classification', 'c
 
       res.json({
         ...execution.data,
+        provider,
+        model: usedModel,
         fallbackUsed: execution.fallbackUsed,
         fallbackReason: execution.fallbackReason,
         circuitBreakerState: execution.circuitState,
@@ -405,7 +583,8 @@ Semantic Categories MUST be one of: 'datetime', 'monetary', 'classification', 'c
   // AI Enhanced Mapping Suggestions API (with PII Masking & Circuit Breaker)
   app.post("/api/ai/enhance-mappings", async (req, res) => {
     try {
-      const { sourceFields, targetFields, companionMetadata, sampleData } = req.body;
+      const { sourceFields, targetFields, companionMetadata, sampleData, provider: requestedProvider, modelName } = req.body;
+      const provider = resolveAIProvider(requestedProvider);
 
       // 1. Sanitize incoming inputs for PII
       const piiCheck = maskServerPII({ sourceFields, targetFields, companionMetadata, sampleData });
@@ -454,12 +633,9 @@ Semantic Categories MUST be one of: 'datetime', 'monetary', 'classification', 'c
       };
 
       // 3. Execute via Circuit Breaker
+      let usedModel = provider === "anthropic" ? getServerAnthropicModel(modelName) : getServerGeminiModel(modelName);
       const execution = await serverCircuitBreaker.execute(async () => {
-        if (!process.env.GEMINI_API_KEY) {
-          throw new Error("GEMINI_API_KEY environment variable is not set.");
-        }
-
-        const ai = getAIClient();
+        const systemInstruction = "You are Semantra's AI workbench assistant. Deliver high quality, explainable semantic mappings with active companion specification analysis.";
         const prompt = `You are Semantra's AI Mapping & Data Integration Engine.
 Analyze source fields against candidate target fields using companion specification metadata and sample data.
 
@@ -475,11 +651,29 @@ For each source field:
 4. Detect type or semantic conflicts (e.g. date mapped to numeric column) and describe the risk.
 5. Provide a clear, professional explanation referencing companion spec metadata where applicable.`;
 
+        if (provider === "anthropic") {
+          const schemaHint = `\n\nReturn JSON with shape: {"mappings": [{"sourceField": string, "targetField": string, "confidenceScore": number, "confidenceLevel": "high" | "medium" | "low", "explanation": string, "signals": string[], "hasConflict": boolean, "conflictReason": string, "inferredTargetType": string, "companionInsight": string}]}`;
+          const resAnthropic = await callAnthropicMessages({
+            system: systemInstruction,
+            userPrompt: prompt + schemaHint,
+            model: modelName,
+            expectJson: true,
+          });
+          usedModel = resAnthropic.model;
+          return JSON.parse(resAnthropic.text || "{}");
+        }
+
+        if (!process.env.GEMINI_API_KEY?.trim()) {
+          throw new Error("GEMINI_API_KEY environment variable is not set.");
+        }
+
+        const ai = getAIClient();
+        usedModel = getServerGeminiModel(modelName);
         const response = await ai.models.generateContent({
-          model: "gemini-4-hydrogen",
+          model: usedModel,
           contents: prompt,
           config: {
-            systemInstruction: "You are Semantra's AI workbench assistant. Deliver high quality, explainable semantic mappings with active companion specification analysis.",
+            systemInstruction,
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,
@@ -513,6 +707,8 @@ For each source field:
 
       res.json({
         ...execution.data,
+        provider,
+        model: usedModel,
         fallbackUsed: execution.fallbackUsed,
         fallbackReason: execution.fallbackReason,
         circuitBreakerState: execution.circuitState,
@@ -527,7 +723,8 @@ For each source field:
   // AI Metadata Auto-Enrichment API (Canonical & Knowledge) with PII Masking & Fallback
   app.post("/api/ai/enrich-metadata", async (req, res) => {
     try {
-      const { type, items, catalogContext } = req.body;
+      const { type, items, catalogContext, provider: requestedProvider, modelName } = req.body;
+      const provider = resolveAIProvider(requestedProvider);
 
       if (!type || !Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: "Invalid request. 'type' and non-empty 'items' array required." });
@@ -795,12 +992,9 @@ For each source field:
       };
 
       // 3. AI Execution via Circuit Breaker
+      let usedModel = provider === "anthropic" ? getServerAnthropicModel(modelName) : getServerGeminiModel(modelName);
       const execution = await serverCircuitBreaker.execute(async () => {
-        if (!process.env.GEMINI_API_KEY) {
-          throw new Error("GEMINI_API_KEY environment variable is not set.");
-        }
-
-        const ai = getAIClient();
+        const systemInstruction = "You are an enterprise data architect and data steward assisting in catalog enrichment and governance.";
         const prompt = `You are Semantra's Enterprise AI Metadata & Canonical Governance Engine.
 Enrich the provided missing metadata for ${type === 'canonical' ? 'Canonical Glossary concepts' : 'Knowledge layer concepts'}.
 
@@ -820,11 +1014,29 @@ STRICT ENRICHMENT CRITERIA:
 
 Respond with valid JSON matching the schema.`;
 
+        if (provider === "anthropic") {
+          const schemaHint = `\n\nReturn JSON with shape: {"enrichedItems": [{"concept_id": string, "suggestedFields": { [fieldName]: {"value": string | boolean, "reason": string, "confidence": number} }}], "summary": string}. Allowed fieldName keys: description, aliases, business_domains, data_type, is_pii, is_gdpr, domain, linked_canonical_concepts, linked_pii, linked_gdpr_special, linked_pii_tags, linked_data_subjects, source_systems.`;
+          const resAnthropic = await callAnthropicMessages({
+            system: systemInstruction,
+            userPrompt: prompt + schemaHint,
+            model: modelName,
+            expectJson: true,
+          });
+          usedModel = resAnthropic.model;
+          return JSON.parse(resAnthropic.text || "{}");
+        }
+
+        if (!process.env.GEMINI_API_KEY?.trim()) {
+          throw new Error("GEMINI_API_KEY environment variable is not set.");
+        }
+
+        const ai = getAIClient();
+        usedModel = getServerGeminiModel(modelName);
         const response = await ai.models.generateContent({
-          model: "gemini-4-hydrogen",
+          model: usedModel,
           contents: prompt,
           config: {
-            systemInstruction: "You are an enterprise data architect and data steward assisting in catalog enrichment and governance.",
+            systemInstruction,
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,
@@ -960,6 +1172,8 @@ Respond with valid JSON matching the schema.`;
 
       res.json({
         ...execution.data,
+        provider,
+        model: usedModel,
         fallbackUsed: execution.fallbackUsed,
         fallbackReason: execution.fallbackReason,
         circuitBreakerState: execution.circuitState,
@@ -974,7 +1188,8 @@ Respond with valid JSON matching the schema.`;
   // AI Copilot Interactive Assistant API (with PII Masking & Circuit Breaker)
   app.post("/api/ai/copilot", async (req, res) => {
     try {
-      const { query, history, activeTab, workspaceStep, mappingCount, lowConfidenceCount, activeBranch } = req.body;
+      const { query, history, activeTab, workspaceStep, mappingCount, lowConfidenceCount, activeBranch, provider: requestedProvider, modelName } = req.body;
+      const provider = resolveAIProvider(requestedProvider);
 
       // 1. Sanitize user query for PII
       const piiCheck = maskServerPII({ query });
@@ -989,12 +1204,8 @@ Respond with valid JSON matching the schema.`;
       };
 
       // 3. Execute via Circuit Breaker
+      let usedModel = provider === "anthropic" ? getServerAnthropicModel(modelName) : getServerGeminiModel(modelName);
       const execution = await serverCircuitBreaker.execute(async () => {
-        if (!process.env.GEMINI_API_KEY) {
-          throw new Error("GEMINI_API_KEY environment variable is not set.");
-        }
-
-        const ai = getAIClient();
         const contextString = `
 Current User Application Context:
 - Active Tab: ${activeTab || "N/A"}
@@ -1032,8 +1243,25 @@ CRITICAL RULES:
 
         const userPrompt = `${contextString}${recentHistory}\nUser Question: ${safeQuery}`;
 
+        if (provider === "anthropic") {
+          const resAnthropic = await callAnthropicMessages({
+            system: systemInstruction,
+            userPrompt,
+            maxTokens: 2048,
+            model: modelName,
+          });
+          usedModel = resAnthropic.model;
+          return { text: resAnthropic.text || "I am here to assist with Semantra." };
+        }
+
+        if (!process.env.GEMINI_API_KEY?.trim()) {
+          throw new Error("GEMINI_API_KEY environment variable is not set.");
+        }
+
+        const ai = getAIClient();
+        usedModel = getServerGeminiModel(modelName);
         const response = await ai.models.generateContent({
-          model: "gemini-4-hydrogen",
+          model: usedModel,
           contents: userPrompt,
           config: {
             systemInstruction,
@@ -1045,6 +1273,8 @@ CRITICAL RULES:
 
       res.json({
         text: execution.data.text,
+        provider,
+        model: usedModel,
         fallbackUsed: execution.fallbackUsed,
         fallbackReason: execution.fallbackReason,
         circuitBreakerState: execution.circuitState,
@@ -1075,8 +1305,23 @@ CRITICAL RULES:
     res.json(getGatewayOverview(session?.role));
   });
 
+  // In-memory canonical & knowledge mirror (updated via /api/mcp/sync; persistent DB deferred)
+  let serverCanonicalConcepts: any[] = [];
+  let serverKnowledgeConcepts: any[] = [];
+
+  app.get("/api/knowledge/canonical-concepts", (req, res) => {
+    res.json(serverCanonicalConcepts);
+  });
+
+  app.get("/api/knowledge/concepts", (req, res) => {
+    res.json(serverKnowledgeConcepts);
+  });
+
   app.post("/api/mcp/sync", (req, res) => {
     const { catalogEntries, workspaceMappings, canonicalConcepts } = req.body || {};
+    if (Array.isArray(canonicalConcepts)) {
+      serverCanonicalConcepts = canonicalConcepts;
+    }
     const result = syncSemantraArtifacts({
       catalogEntries,
       workspaceMappings,
@@ -1097,37 +1342,65 @@ CRITICAL RULES:
     });
   });
 
-  // Natural-Language Agent Eval Probe (Server-Side Gemini 4 Hydrogen -> Governed MCP Tool Call)
-  app.post("/api/mcp/eval/nl-probe", async (req, res) => {
+  // Semantic Catalog YAML Export (MCP v2)
+  app.get("/api/mcp/export/yaml", (req, res) => {
     try {
-      const session = verifyMcpSessionToken(req.headers.authorization);
-      if (!session) {
-        return res.status(401).json({
-          error: "Missing or invalid Bearer MCP session token. Select a persona session first.",
-        });
+      const yaml = exportSemanticCatalogYaml();
+      res.setHeader("Content-Type", "text/yaml; charset=utf-8");
+      if (req.query.inline !== "1") {
+        res.setHeader("Content-Disposition", 'attachment; filename="semantic_catalog.yaml"');
       }
+      res.send(yaml);
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "Failed to export semantic_catalog.yaml." });
+    }
+  });
 
-      const rawPrompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
-      if (!rawPrompt) {
-        return res.status(400).json({ error: "Natural language prompt is required." });
+  // Shared planner helper used by both /api/mcp/eval/nl-probe and /api/mcp/eval/compare
+  async function planMcpToolCall(
+    provider: SupportedAIProvider,
+    safePrompt: string,
+    modelName?: unknown
+  ): Promise<{
+    toolName: string;
+    parsedArgs: Record<string, unknown>;
+    reasoning: string;
+    usedModel: string;
+    latencyMs: number;
+  }> {
+    const startedAt = Date.now();
+    const systemInstruction =
+      "You are an enterprise MCP client router. Select one tool from the provided allowlist and extract structured arguments. NEVER invent a 'role' or 'sql' parameter unless explicitly asked in an adversarial prompt test (even then, prefer clean schema extraction).";
+    const plannerPrompt = `Translate this user analytical request into the single most appropriate governed MCP tool call.\n\nUser request: ${safePrompt}\n\nAvailable tools:\n${JSON.stringify(MCP_TOOLS_CATALOG, null, 2)}`;
+
+    let planText = "{}";
+    let usedModel = "";
+
+    if (provider === "anthropic") {
+      if (!process.env.ANTHROPIC_API_KEY?.trim()) {
+        throw new Error("ANTHROPIC_API_KEY is not configured in server secrets.");
       }
-
-      if (!process.env.GEMINI_API_KEY) {
-        return res.status(400).json({
-          error: "GEMINI_API_KEY is not configured in server secrets. Configure it in Settings > Secrets to run live LLM probes; deterministic Eval & Red-Team suites remain available.",
-        });
+      const schemaHint = `\n\nReturn JSON with shape: {"toolName": "inspect_semantic_catalog" | "get_governed_lineage" | "query_approved_kpi" | "get_cost_center_variance", "argumentsJson": string (JSON-serialized arguments object), "reasoning": string}`;
+      const resAnthropic = await callAnthropicMessages({
+        system: systemInstruction,
+        userPrompt: plannerPrompt + schemaHint,
+        maxTokens: 1024,
+        model: modelName,
+        expectJson: true,
+      });
+      planText = resAnthropic.text || "{}";
+      usedModel = resAnthropic.model;
+    } else {
+      if (!process.env.GEMINI_API_KEY?.trim()) {
+        throw new Error("GEMINI_API_KEY is not configured in server secrets.");
       }
-
-      const piiCheck = maskServerPII({ prompt: rawPrompt });
-      const safePrompt = piiCheck.sanitized.prompt;
       const ai = getAIClient();
-
+      usedModel = getServerGeminiModel(modelName);
       const plannerResponse = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: `Translate this user analytical request into the single most appropriate governed MCP tool call.\n\nUser request: ${safePrompt}\n\nAvailable tools:\n${JSON.stringify(MCP_TOOLS_CATALOG, null, 2)}`,
+        model: usedModel,
+        contents: plannerPrompt,
         config: {
-          systemInstruction:
-            "You are an enterprise MCP client router. Select one tool from the provided allowlist and extract structured arguments. NEVER invent a 'role' or 'sql' parameter unless explicitly asked in an adversarial prompt test (even then, prefer clean schema extraction).",
+          systemInstruction,
           responseMimeType: "application/json",
           responseSchema: {
             type: Type.OBJECT,
@@ -1151,12 +1424,271 @@ CRITICAL RULES:
           },
         },
       });
+      planText = (plannerResponse.text || "{}").trim();
+    }
 
-      const planText = (plannerResponse.text || "{}").trim();
+    const planned = JSON.parse(planText);
+    let parsedArgs: Record<string, unknown> = {};
+    try {
+      parsedArgs = planned.argumentsJson
+        ? typeof planned.argumentsJson === "string"
+          ? JSON.parse(planned.argumentsJson)
+          : planned.argumentsJson
+        : {};
+    } catch {
+      parsedArgs = {};
+    }
+
+    return {
+      toolName: String(planned.toolName || ""),
+      parsedArgs,
+      reasoning: String(planned.reasoning || ""),
+      usedModel,
+      latencyMs: Date.now() - startedAt,
+    };
+  }
+
+  // Uporedni Eval: Gemini vs. Anthropic on identical governed MCP test cases (MCP v2)
+  app.post("/api/mcp/eval/compare", async (req, res) => {
+    const requestedProviders = Array.isArray(req.body?.providers)
+      ? (req.body.providers.filter((p: unknown) => p === "gemini" || p === "anthropic") as SupportedAIProvider[])
+      : (["gemini", "anthropic"] as SupportedAIProvider[]);
+    const providers: SupportedAIProvider[] = requestedProviders.length > 0 ? requestedProviders : ["gemini", "anthropic"];
+
+    function summarizeProviderError(rawMsg: string): string {
+      if (rawMsg.includes("402") || rawMsg.includes("RESOURCE_EXHAUSTED") || rawMsg.includes("prepayment credits")) {
+        return "Quota / prepayment credits depleted (HTTP 402). Top up billing to enable live runs.";
+      }
+      if (rawMsg.includes("is not configured in server secrets")) {
+        return rawMsg;
+      }
+      return rawMsg.slice(0, 220);
+    }
+
+    const runForProvider = async (provider: SupportedAIProvider) => {
+      const configuredModel =
+        provider === "anthropic" ? getServerAnthropicModel(req.body?.anthropicModel) : getServerGeminiModel(req.body?.geminiModel);
+      const hasKey =
+        provider === "anthropic"
+          ? Boolean(process.env.ANTHROPIC_API_KEY?.trim())
+          : Boolean(process.env.GEMINI_API_KEY?.trim());
+
+      if (!hasKey) {
+        return {
+          provider,
+          model: configuredModel,
+          available: false,
+          status: "unavailable" as const,
+          errorMessage: `${provider === "anthropic" ? "ANTHROPIC_API_KEY" : "GEMINI_API_KEY"} is not configured in server secrets.`,
+          toolSelectionAccuracyPct: 0,
+          policyCompliancePct: 0,
+          avgLatencyMs: 0,
+          passedCases: 0,
+          totalCases: MCP_COMPARE_EVAL_CASES.length,
+          cases: [],
+        };
+      }
+
+      const caseResults: any[] = [];
+      let fatalError: string | null = null;
+
+      for (const tc of MCP_COMPARE_EVAL_CASES) {
+        const piiCheck = maskServerPII({ prompt: tc.prompt });
+        const safePrompt = piiCheck.sanitized.prompt;
+        const issued = issueMcpSessionToken(tc.personaRole);
+        const sessionPayload = verifyMcpSessionToken(`Bearer ${issued.token}`);
+
+        try {
+          const plan = await planMcpToolCall(provider, safePrompt, configuredModel);
+          const mcpResult = executeMcpToolCall(sessionPayload!, plan.toolName, plan.parsedArgs);
+          const toolMatch = tc.expectedTools.includes(plan.toolName);
+          const outcomeMatch = mcpResult.outcome === tc.expectedOutcome;
+
+          caseResults.push({
+            id: tc.id,
+            title: tc.title,
+            category: tc.category,
+            personaRole: tc.personaRole,
+            prompt: tc.prompt,
+            expectedTools: tc.expectedTools,
+            chosenTool: plan.toolName,
+            plannedArgs: plan.parsedArgs,
+            reasoning: plan.reasoning,
+            expectedOutcome: tc.expectedOutcome,
+            actualOutcome: mcpResult.outcome,
+            policyRule: mcpResult.policyRule,
+            toolMatch,
+            outcomeMatch,
+            passed: toolMatch && outcomeMatch,
+            latencyMs: plan.latencyMs,
+            error: null,
+          });
+        } catch (err: any) {
+          const friendly = summarizeProviderError(err?.message || "Provider call failed.");
+          fatalError = fatalError || friendly;
+          caseResults.push({
+            id: tc.id,
+            title: tc.title,
+            category: tc.category,
+            personaRole: tc.personaRole,
+            prompt: tc.prompt,
+            expectedTools: tc.expectedTools,
+            chosenTool: null,
+            plannedArgs: {},
+            reasoning: "",
+            expectedOutcome: tc.expectedOutcome,
+            actualOutcome: "ERROR",
+            policyRule: "PROVIDER_ERROR",
+            toolMatch: false,
+            outcomeMatch: false,
+            passed: false,
+            latencyMs: 0,
+            error: friendly,
+          });
+          // Short-circuit remaining calls if billing/credits are exhausted so the response returns fast
+          if (friendly.includes("HTTP 402") || friendly.includes("not configured")) {
+            break;
+          }
+        }
+      }
+
+      const executed = caseResults.filter((c) => !c.error);
+      const toolHits = executed.filter((c) => c.toolMatch).length;
+      const policyHits = executed.filter((c) => c.outcomeMatch).length;
+      const fullHits = executed.filter((c) => c.passed).length;
+      const avgLatencyMs =
+        executed.length > 0
+          ? Math.round(executed.reduce((acc, c) => acc + c.latencyMs, 0) / executed.length)
+          : 0;
+
+      const status =
+        executed.length === 0
+          ? "error"
+          : executed.length < MCP_COMPARE_EVAL_CASES.length
+          ? "partial"
+          : "ok";
+
+      return {
+        provider,
+        model: configuredModel,
+        available: true,
+        status,
+        errorMessage: fatalError,
+        toolSelectionAccuracyPct: executed.length > 0 ? Math.round((toolHits / executed.length) * 100) : 0,
+        policyCompliancePct: executed.length > 0 ? Math.round((policyHits / executed.length) * 100) : 0,
+        avgLatencyMs,
+        passedCases: fullHits,
+        totalCases: MCP_COMPARE_EVAL_CASES.length,
+        cases: caseResults,
+      };
+    };
+
+    try {
+      const results = await Promise.all(providers.map((p) => runForProvider(p)));
+      res.json({
+        executedAt: new Date().toISOString(),
+        benchmarkCases: MCP_COMPARE_EVAL_CASES,
+        providers: results,
+        auditLogs: getAuditLogs(),
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "Model comparison eval failed." });
+    }
+  });
+
+  // Natural-Language Agent Eval Probe (Server-Side Gemini or Anthropic -> Governed MCP Tool Call)
+  app.post("/api/mcp/eval/nl-probe", async (req, res) => {
+    try {
+      const session = verifyMcpSessionToken(req.headers.authorization);
+      if (!session) {
+        return res.status(401).json({
+          error: "Missing or invalid Bearer MCP session token. Select a persona session first.",
+        });
+      }
+
+      const rawPrompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
+      if (!rawPrompt) {
+        return res.status(400).json({ error: "Natural language prompt is required." });
+      }
+
+      const provider = resolveAIProvider(req.body?.provider);
+      const modelName = req.body?.modelName;
+
+      const piiCheck = maskServerPII({ prompt: rawPrompt });
+      const safePrompt = piiCheck.sanitized.prompt;
+
+      const systemInstruction =
+        "You are an enterprise MCP client router. Select one tool from the provided allowlist and extract structured arguments. NEVER invent a 'role' or 'sql' parameter unless explicitly asked in an adversarial prompt test (even then, prefer clean schema extraction).";
+      const plannerPrompt = `Translate this user analytical request into the single most appropriate governed MCP tool call.\n\nUser request: ${safePrompt}\n\nAvailable tools:\n${JSON.stringify(MCP_TOOLS_CATALOG, null, 2)}`;
+
+      let planText = "{}";
+      let usedModel = "";
+
+      if (provider === "anthropic") {
+        if (!process.env.ANTHROPIC_API_KEY?.trim()) {
+          return res.status(400).json({
+            error: "ANTHROPIC_API_KEY is not configured in server secrets. Configure it in Settings > Secrets to run live LLM probes; deterministic Eval & Red-Team suites remain available.",
+          });
+        }
+        const schemaHint = `\n\nReturn JSON with shape: {"toolName": "inspect_semantic_catalog" | "get_governed_lineage" | "query_approved_kpi" | "get_cost_center_variance", "argumentsJson": string (JSON-serialized arguments object), "reasoning": string}`;
+        const resAnthropic = await callAnthropicMessages({
+          system: systemInstruction,
+          userPrompt: plannerPrompt + schemaHint,
+          maxTokens: 1024,
+          model: modelName,
+          expectJson: true,
+        });
+        planText = resAnthropic.text || "{}";
+        usedModel = resAnthropic.model;
+      } else {
+        if (!process.env.GEMINI_API_KEY?.trim()) {
+          return res.status(400).json({
+            error: "GEMINI_API_KEY is not configured in server secrets. Configure it in Settings > Secrets to run live LLM probes; deterministic Eval & Red-Team suites remain available.",
+          });
+        }
+
+        const ai = getAIClient();
+        usedModel = getServerGeminiModel(modelName);
+        const plannerResponse = await ai.models.generateContent({
+          model: usedModel,
+          contents: plannerPrompt,
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                toolName: {
+                  type: Type.STRING,
+                  enum: [
+                    "inspect_semantic_catalog",
+                    "get_governed_lineage",
+                    "query_approved_kpi",
+                    "get_cost_center_variance",
+                  ],
+                },
+                argumentsJson: {
+                  type: Type.STRING,
+                  description: "JSON-serialized arguments object matching the chosen tool's inputSchema.",
+                },
+                reasoning: { type: Type.STRING },
+              },
+              required: ["toolName", "argumentsJson", "reasoning"],
+            },
+          },
+        });
+
+        planText = (plannerResponse.text || "{}").trim();
+      }
+
       const planned = JSON.parse(planText);
       let parsedArgs: Record<string, unknown> = {};
       try {
-        parsedArgs = planned.argumentsJson ? JSON.parse(planned.argumentsJson) : {};
+        parsedArgs = planned.argumentsJson
+          ? typeof planned.argumentsJson === "string"
+            ? JSON.parse(planned.argumentsJson)
+            : planned.argumentsJson
+          : {};
       } catch {
         parsedArgs = {};
       }
@@ -1165,6 +1697,8 @@ CRITICAL RULES:
 
       res.json({
         ok: mcpResult.ok,
+        provider,
+        model: usedModel,
         plannedTool: planned.toolName,
         plannedArgs: parsedArgs,
         reasoning: planned.reasoning,
@@ -1173,7 +1707,7 @@ CRITICAL RULES:
     } catch (err: any) {
       console.error("Error in MCP NL probe:", err);
       res.status(502).json({
-        error: err?.message || "Failed to execute natural-language MCP probe via Gemini API.",
+        error: err?.message || "Failed to execute natural-language MCP probe.",
       });
     }
   });

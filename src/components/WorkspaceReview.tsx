@@ -98,9 +98,9 @@ export const WorkspaceReview: React.FC<WorkspaceReviewProps> = ({ mappings, setM
       if (r.id === rowId) {
         return {
           ...r,
+          originalScore: r.originalScore ?? r.score,
           decisionStatus: status,
-          isApproved: status === 'accepted',
-          score: status === 'accepted' ? 1.0 : r.score
+          isApproved: status === 'accepted'
         };
       }
       return r;
@@ -1015,7 +1015,7 @@ export const WorkspaceReview: React.FC<WorkspaceReviewProps> = ({ mappings, setM
               <h4 className="text-[11px] font-semibold text-emerald-400 uppercase tracking-wider font-mono">Next Recommended Actions</h4>
               <ul className="space-y-1.5 list-disc pl-4 text-[11px] text-slate-300 leading-relaxed font-sans">
                 {lowCount + mediumCount > 0 ? (
-                  <li>Manually approve or override {mappings.filter(r => r.confidence !== 'high').map(r => r.sourceField).slice(0, 3).join(', ')} in the **Decisions** console.</li>
+                  <li>Manually approve or override {mappings.filter(r => r.confidence !== 'high').map(r => r.sourceField).slice(0, 3).join(', ')} in the <strong className="text-white">Decisions</strong> console.</li>
                 ) : (
                   <li>All fields verified; ready to lock mapping decisions.</li>
                 )}
