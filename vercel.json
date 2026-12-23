@@ -1,0 +1,11 @@
+{
+  "buildCommand": "vite build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/mcp", "destination": "/api/mcp?__path=/mcp" },
+    { "source": "/mcp/:path*", "destination": "/api/mcp?__path=/mcp/:path*" },
+    { "source": "/api/mcp/:path*", "destination": "/api/mcp?__path=/api/mcp/:path*" },
+    { "source": "/api/health", "destination": "/api/mcp?__path=/api/health" },
+    { "source": "/((?!api/|mcp(?:/|$)).*)", "destination": "/index.html" }
+  ]
+}

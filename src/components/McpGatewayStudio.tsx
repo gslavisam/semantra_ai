@@ -202,6 +202,22 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
   const [auditSearch, setAuditSearch] = useState<string>('');
   const [auditOutcomeFilter, setAuditOutcomeFilter] = useState<'ALL' | 'ALLOWED' | 'MASKED' | 'DENIED'>('ALL');
 
+  const parseJsonSafe = async (res: Response, context: string) => {
+    const rawText = await res.text();
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      const snippet = rawText.trim().slice(0, 120);
+      throw new Error(
+        `${context}: server returned non-JSON response (HTTP ${res.status})${snippet ? ` — ${snippet}` : ''}`
+      );
+    }
+    try {
+      return rawText ? JSON.parse(rawText) : {};
+    } catch {
+      throw new Error(`${context}: invalid JSON payload (HTTP ${res.status})`);
+    }
+  };
+
   const issueSession = async (role: McpRole) => {
     setSessionLoading(true);
     setGatewayError(null);
@@ -211,7 +227,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role }),
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res, 'Session request failed');
       if (!res.ok) throw new Error(data.error || 'Failed to issue MCP session');
       setActiveRole(role);
       setSessionToken(data.token);
@@ -232,7 +248,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
       const res = await fetch('/api/mcp/overview', {
         headers: tokenToUse ? { Authorization: `Bearer ${tokenToUse}` } : {},
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res, 'Overview request failed');
       if (!res.ok) throw new Error(data.error || 'Failed to load MCP overview');
       setPersonas(data.personas || []);
       setKpis(data.kpis || []);
@@ -259,7 +275,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
           canonicalConcepts: canonicalConcepts.slice(0, 40),
         }),
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res, 'Sync request failed');
       if (!res.ok) throw new Error(data.error || 'Sync failed');
       setSyncStats(data.syncStats);
       setSyncedMappings(data.syncedMappings || []);
@@ -369,7 +385,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
         },
         body: JSON.stringify(rpcBody),
       });
-      const json = await res.json();
+      const json = await parseJsonSafe(res, 'MCP RPC call failed');
       let parsedContent: any = null;
       const textContent = json?.result?.content?.[0]?.text;
       if (typeof textContent === 'string') {
@@ -398,7 +414,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
     setGatewayError(null);
     try {
       const res = await fetch('/api/mcp/eval/run', { method: 'POST' });
-      const data = await res.json();
+      const data = await parseJsonSafe(res, 'Eval suite request failed');
       if (!res.ok) throw new Error(data.error || 'Eval suite failed');
       setEvalReport(data);
       setAuditLogs(data.auditLogs || []);
@@ -435,7 +451,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
           modelName: aiModelName,
         }),
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res, 'Natural-language probe failed');
       if (!res.ok) {
         setNlProbeError(data.error || 'Natural-language probe failed');
       } else {
@@ -517,7 +533,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ providers: ['gemini', 'anthropic'] }),
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res, 'Model comparison request failed');
       if (!res.ok) {
         setCompareError(data.error || 'Comparison eval failed');
       } else {
