@@ -5,6 +5,8 @@
     { "source": "/mcp", "destination": "/api/mcp?__path=/mcp" },
     { "source": "/mcp/:path*", "destination": "/api/mcp?__path=/mcp/:path*" },
     { "source": "/api/mcp/:path*", "destination": "/api/mcp?__path=/api/mcp/:path*" },
+    { "source": "/api/ai/:path*", "destination": "/api/mcp?__path=/api/ai/:path*" },
+    { "source": "/api/knowledge/:path*", "destination": "/api/mcp?__path=/api/knowledge/:path*" },
     { "source": "/api/health", "destination": "/api/mcp?__path=/api/health" },
     { "source": "/((?!api/|mcp(?:/|$)).*)", "destination": "/index.html" }
   ]
