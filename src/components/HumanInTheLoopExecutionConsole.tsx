@@ -26,14 +26,19 @@ import {
   AlertOctagon,
   Copy,
   RotateCcw,
-  Upload
+  Upload,
+  ChevronDown,
+  ChevronRight,
+  ArrowLeftRight
 } from 'lucide-react';
 import { MappingRow } from '../types';
 import { ParsedSchema } from './WorkspaceSetup';
 import {
   BatchParseResult,
+  applyPreviewTransformation,
   exportRowsToCsv,
   generateSampleBatchCsv,
+  getUnapprovedLowConfidenceMappings,
   parseBatchFileContent,
   validateBatchRows,
 } from '../utils/batchValidator';
@@ -54,6 +59,7 @@ export interface BatchRecord {
   userOverride?: string;
   rawRow?: Record<string, string>;
   mappedRow?: Record<string, string>;
+  issues?: { field: string; targetField?: string; severity: 'error' | 'warning'; message: string }[];
 }
 
 interface BatchJobMeta {
@@ -396,6 +402,8 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
   const [editValue, setEditValue] = useState<string>('');
   const [uploadedBatch, setUploadedBatch] = useState<BatchParseResult | null>(null);
   const [batchError, setBatchError] = useState<string | null>(null);
+  const [batchViewMode, setBatchViewMode] = useState<'destination' | 'diff' | 'source'>('destination');
+  const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
   const batchFileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Synchronize records when job or mode changes (unless user loaded a custom batch file)
@@ -438,6 +446,8 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
       setUploadedBatch(parsed);
       setBatchError(null);
       setRecords(validated);
+      setBatchViewMode('destination');
+      setExpandedRowId(null);
       setActiveFilter('all');
       setIsCommitted(false);
       setCommitHash(null);
@@ -470,7 +480,7 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
 
   const handleDownloadSampleCsv = () => {
     if (!activeMappings || activeMappings.length === 0) return;
-    const csv = generateSampleBatchCsv(activeMappings);
+    const csv = generateSampleBatchCsv(activeMappings, 12);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -482,9 +492,19 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
     URL.revokeObjectURL(url);
   };
 
+  const handleSimulateBatch720 = () => {
+    if (!activeMappings || activeMappings.length === 0) {
+      setBatchError('No active mapping rules found. Complete Workspace Setup first.');
+      return;
+    }
+    const csv = generateSampleBatchCsv(activeMappings, 720);
+    processUploadedBatch(`simulated_${selectedPreset}_720_rows.csv`, csv);
+  };
+
   const handleClearBatch = () => {
     setUploadedBatch(null);
     setBatchError(null);
+    setExpandedRowId(null);
     setRecords(currentJob ? currentJob.records : []);
     setActiveFilter('all');
     setIsCommitted(false);
@@ -542,13 +562,25 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
       if (activeFilter !== 'all' && rec.status !== activeFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        return (
+        if (
           rec.id.toLowerCase().includes(q) ||
           rec.sourceField.toLowerCase().includes(q) ||
           rec.sourceValue.toLowerCase().includes(q) ||
           rec.proposedCanonical.toLowerCase().includes(q) ||
           rec.issueDescription.toLowerCase().includes(q)
-        );
+        ) {
+          return true;
+        }
+        if (rec.rawRow && Object.values(rec.rawRow).some(v => String(v).toLowerCase().includes(q))) {
+          return true;
+        }
+        if (rec.mappedRow && Object.values(rec.mappedRow).some(v => String(v).toLowerCase().includes(q))) {
+          return true;
+        }
+        if (rec.issues && rec.issues.some(i => i.message.toLowerCase().includes(q) || i.field.toLowerCase().includes(q))) {
+          return true;
+        }
+        return false;
       }
       return true;
     });
@@ -607,11 +639,27 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
   const handleSaveEdit = (id: string) => {
     setRecords(prev => prev.map(r => {
       if (r.id === id) {
+        const updatedRaw = r.rawRow ? { ...r.rawRow, [r.sourceField]: editValue } : undefined;
+        const updatedMapped = r.mappedRow ? { ...r.mappedRow } : undefined;
+        if (updatedMapped) {
+          const mapping = activeMappings.find(m => m.sourceField === r.sourceField);
+          const targetKey = mapping?.targetField && mapping.targetField !== 'UNMAPPED'
+            ? mapping.targetField
+            : r.proposedCanonical;
+          const preview = mapping
+            ? applyPreviewTransformation(editValue, mapping)
+            : { value: editValue, transformed: false };
+          updatedMapped[targetKey] = preview.value;
+        }
+        const remainingIssues = r.issues ? r.issues.filter(i => i.field !== r.sourceField) : undefined;
         return {
           ...r,
           sourceValue: editValue,
+          rawRow: updatedRaw,
+          mappedRow: updatedMapped,
+          issues: remainingIssues,
           status: 'auto_matched',
-          issueDescription: `Manually corrected from original to: "${editValue}" by steward.`,
+          issueDescription: `Manually corrected "${r.sourceField}" to "${editValue}" by steward.`,
           confidenceScore: 1.0,
           reviewedBy: stewardName,
           reviewedAt: new Date().toLocaleTimeString()
@@ -899,6 +947,15 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
                 </button>
                 <button
                   type="button"
+                  onClick={handleSimulateBatch720}
+                  className="px-3 py-1.5 text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
+                  title="Generate and validate a simulated 720-row CSV batch with realistic errors and warnings"
+                >
+                  <Play className="w-3.5 h-3.5 text-amber-700" />
+                  <span>Simulate 720 Rows</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => batchFileInputRef.current?.click()}
                   className="px-3.5 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
@@ -949,6 +1006,18 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
                 {uploadedBatch.missingColumns.length > 8 ? ` +${uploadedBatch.missingColumns.length - 8} more` : ''}
               </div>
             )}
+
+            {uploadedBatch && (() => {
+              const subThreshold = getUnapprovedLowConfidenceMappings(activeMappings);
+              if (subThreshold.length === 0) return null;
+              return (
+                <div className="p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200 text-[11px] text-indigo-900">
+                  <strong>Schema advisory ({subThreshold.length} unapproved mapping{subThreshold.length === 1 ? '' : 's'} &lt; 85%):</strong>{' '}
+                  <span className="font-mono">{subThreshold.slice(0, 6).map(m => m.sourceField).join(', ')}</span>
+                  {subThreshold.length > 6 ? ` +${subThreshold.length - 6} more` : ''} — shown here once instead of flagging every data row.
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -1153,68 +1222,553 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
       {/* INTERACTIVE BATCH EXCEPTION & OVERRIDE GRID */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
         {/* Table Top Toolbar */}
-        <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-          <div className="flex items-center gap-2">
-            <Database className="w-4 h-4 text-indigo-600" />
-            <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider font-mono">
-              Batch Exception Resolution Grid
-            </h3>
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-200 text-slate-700 font-medium">
-              Showing {Math.min(filteredRecords.length, 200)} of {filteredRecords.length} matching ({records.length} total)
-            </span>
-          </div>
-
-          {/* Filter Pills & Search */}
-          <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-            <div className="relative flex-1 md:w-48">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search field, ID, error..."
-                className="w-full text-xs pl-8 pr-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
-              />
+        <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-col gap-3">
+          <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Database className="w-4 h-4 text-indigo-600" />
+              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider font-mono">
+                {uploadedBatch
+                  ? batchViewMode === 'destination'
+                    ? 'Destination Data Preview & Validation'
+                    : batchViewMode === 'diff'
+                    ? 'Source → Destination Transform Diff'
+                    : 'Uploaded Source Data'
+                  : 'Batch Exception Resolution Grid'}
+              </h3>
+              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-slate-200 text-slate-700 font-medium">
+                Showing {Math.min(filteredRecords.length, 200)} of {filteredRecords.length} matching ({records.length} total)
+              </span>
             </div>
 
-            <div className="inline-flex rounded-lg bg-slate-200/80 p-0.5 text-xs font-mono">
-              <button
-                onClick={() => setActiveFilter('all')}
-                className={`px-2.5 py-1 rounded-md transition-all ${
-                  activeFilter === 'all' ? 'bg-white text-slate-900 font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                All ({records.length})
-              </button>
-              <button
-                onClick={() => setActiveFilter('needs_review')}
-                className={`px-2.5 py-1 rounded-md transition-all ${
-                  activeFilter === 'needs_review' ? 'bg-amber-500 text-white font-bold shadow-xs' : 'text-amber-800 hover:text-amber-950'
-                }`}
-              >
-                Review ({pendingCount})
-              </button>
-              <button
-                onClick={() => setActiveFilter('blocked')}
-                className={`px-2.5 py-1 rounded-md transition-all ${
-                  activeFilter === 'blocked' ? 'bg-rose-600 text-white font-bold shadow-xs' : 'text-rose-800 hover:text-rose-950'
-                }`}
-              >
-                Blocked ({blockedCount})
-              </button>
-              <button
-                onClick={() => setActiveFilter('quarantined')}
-                className={`px-2.5 py-1 rounded-md transition-all ${
-                  activeFilter === 'quarantined' ? 'bg-purple-600 text-white font-bold shadow-xs' : 'text-purple-800 hover:text-purple-950'
-                }`}
-              >
-                DLQ ({quarantinedCount})
-              </button>
+            {/* View Toggle, Search & Filter Pills */}
+            <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
+              {uploadedBatch && (
+                <div className="inline-flex rounded-lg bg-slate-200/80 p-0.5 text-[11px] font-mono">
+                  <button
+                    type="button"
+                    onClick={() => setBatchViewMode('destination')}
+                    className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                      batchViewMode === 'destination' ? 'bg-white text-indigo-700 font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Destination
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBatchViewMode('diff')}
+                    className={`px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1 ${
+                      batchViewMode === 'diff' ? 'bg-white text-indigo-700 font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <ArrowLeftRight className="w-3 h-3" />
+                    Source → Dest
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBatchViewMode('source')}
+                    className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                      batchViewMode === 'source' ? 'bg-white text-indigo-700 font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Source
+                  </button>
+                </div>
+              )}
+
+              <div className="relative flex-1 sm:w-48">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={uploadedBatch ? 'Search any value, ID, error...' : 'Search field, ID, error...'}
+                  className="w-full text-xs pl-8 pr-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
+                />
+              </div>
+
+              <div className="inline-flex rounded-lg bg-slate-200/80 p-0.5 text-xs font-mono">
+                <button
+                  onClick={() => setActiveFilter('all')}
+                  className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                    activeFilter === 'all' ? 'bg-white text-slate-900 font-bold shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  All ({records.length})
+                </button>
+                {uploadedBatch && (
+                  <button
+                    onClick={() => setActiveFilter('auto_matched')}
+                    className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                      activeFilter === 'auto_matched' ? 'bg-emerald-600 text-white font-bold shadow-xs' : 'text-emerald-800 hover:text-emerald-950'
+                    }`}
+                  >
+                    Clean ({autoMatchedCount})
+                  </button>
+                )}
+                <button
+                  onClick={() => setActiveFilter('needs_review')}
+                  className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                    activeFilter === 'needs_review' ? 'bg-amber-500 text-white font-bold shadow-xs' : 'text-amber-800 hover:text-amber-950'
+                  }`}
+                >
+                  Review ({pendingCount})
+                </button>
+                <button
+                  onClick={() => setActiveFilter('blocked')}
+                  className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                    activeFilter === 'blocked' ? 'bg-rose-600 text-white font-bold shadow-xs' : 'text-rose-800 hover:text-rose-950'
+                  }`}
+                >
+                  Blocked ({blockedCount})
+                </button>
+                <button
+                  onClick={() => setActiveFilter('quarantined')}
+                  className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                    activeFilter === 'quarantined' ? 'bg-purple-600 text-white font-bold shadow-xs' : 'text-purple-800 hover:text-purple-950'
+                  }`}
+                >
+                  DLQ ({quarantinedCount})
+                </button>
+              </div>
             </div>
           </div>
+
+          {/* Active Mapping Legend Strip for Uploaded/Simulated Batch */}
+          {uploadedBatch && activeMappings.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-200/70">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 mr-1">
+                Active Mapping:
+              </span>
+              {activeMappings.map(m => {
+                const isSwapped = m.targetField && m.targetField !== 'UNMAPPED' && m.sourceField !== m.targetField;
+                const isRejected = m.decisionStatus === 'rejected';
+                const label = m.conceptName ? m.conceptName.replace(/_/g, ' ') : '';
+                return (
+                  <span
+                    key={m.id}
+                    title={m.transformation ? `Rule: ${m.transformation}` : `${m.sourceDesc || ''} → ${m.targetDesc || ''}`}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono border ${
+                      isRejected
+                        ? 'bg-slate-100 border-slate-200 text-slate-400 line-through'
+                        : isSwapped
+                        ? 'bg-indigo-50 border-indigo-200 text-indigo-800'
+                        : 'bg-white border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    <span className="text-slate-500">{m.sourceField}</span>
+                    <ArrowRight className="w-2.5 h-2.5 text-slate-400" />
+                    <span className="font-bold">{m.targetField || 'UNMAPPED'}</span>
+                    {label && <span className="text-slate-500 font-sans">({label})</span>}
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* The Exception Table */}
+        {/* Dedicated Batch Destination / Diff / Source Table when a batch file is loaded */}
+        {uploadedBatch && activeMappings.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-700 border-collapse">
+              <thead className="bg-slate-100/90 text-[10px] text-slate-600 font-mono border-b border-slate-200">
+                <tr>
+                  <th className="px-3 py-2.5 uppercase tracking-wider whitespace-nowrap sticky left-0 bg-slate-100/95 z-10 border-r border-slate-200/70">
+                    Row
+                  </th>
+                  {activeMappings.map(m => {
+                    const targetName = m.targetField && m.targetField !== 'UNMAPPED' ? m.targetField : m.sourceField;
+                    const isSwapped = m.targetField && m.targetField !== 'UNMAPPED' && m.sourceField !== m.targetField;
+                    const isRejected = m.decisionStatus === 'rejected';
+                    const readableHint = m.conceptName
+                      ? m.conceptName.replace(/_/g, ' ')
+                      : m.targetDesc
+                      ? m.targetDesc.slice(0, 32)
+                      : '';
+                    return (
+                      <th
+                        key={m.id}
+                        className={`px-3 py-2.5 align-top min-w-[140px] border-r border-slate-200/50 ${
+                          isRejected ? 'bg-slate-100 text-slate-400' : ''
+                        }`}
+                        title={m.transformation ? `Transform: ${m.transformation}\n${m.targetDesc || ''}` : (m.targetDesc || m.sourceDesc)}
+                      >
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-slate-900 text-[11px]">
+                            {batchViewMode === 'source' ? m.sourceField : targetName}
+                          </span>
+                          {isRejected && (
+                            <span className="text-[9px] px-1 py-0.2 rounded bg-slate-200 text-slate-500 uppercase">
+                              dropped
+                            </span>
+                          )}
+                          {!isRejected && batchViewMode !== 'source' && isSwapped && (
+                            <span className="text-[9px] px-1 rounded bg-indigo-100 text-indigo-700 font-semibold">
+                              ← {m.sourceField}
+                            </span>
+                          )}
+                          {!isRejected && batchViewMode === 'source' && isSwapped && (
+                            <span className="text-[9px] px-1 rounded bg-slate-200 text-slate-600">
+                              → {targetName}
+                            </span>
+                          )}
+                        </div>
+                        {readableHint && (
+                          <div className="text-[10px] font-sans font-normal text-slate-500 mt-0.5 leading-tight truncate max-w-[175px]">
+                            {readableHint}
+                          </div>
+                        )}
+                        <div className="text-[9px] font-normal text-slate-400 mt-0.5 uppercase">
+                          {batchViewMode === 'source' ? m.sourceType || 'TEXT' : m.targetType || m.sourceType || 'TEXT'}
+                        </div>
+                      </th>
+                    );
+                  })}
+                  <th className="px-3 py-2.5 uppercase tracking-wider min-w-[230px]">
+                    Status &amp; Problems
+                  </th>
+                  <th className="px-3 py-2.5 uppercase tracking-wider text-right whitespace-nowrap">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 font-sans">
+                {filteredRecords.length === 0 ? (
+                  <tr>
+                    <td colSpan={activeMappings.length + 3} className="px-4 py-8 text-center text-slate-400 font-mono text-xs">
+                      No rows match the selected filter.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredRecords.slice(0, 200).map((rec) => {
+                    const isExpanded = expandedRowId === rec.id;
+                    const isEditing = editingRecordId === rec.id;
+                    const rowIssues = rec.issues || [];
+                    const rowHasError = rec.status === 'blocked';
+                    const rowHasWarning = rec.status === 'needs_review';
+                    return (
+                      <React.Fragment key={rec.id}>
+                        <tr
+                          className={`transition-colors ${
+                            rowHasError
+                              ? 'bg-rose-50/35 hover:bg-rose-50/60'
+                              : rowHasWarning
+                              ? 'bg-amber-50/35 hover:bg-amber-50/60'
+                              : 'hover:bg-slate-50/80'
+                          }`}
+                        >
+                          {/* Row ID & Expand */}
+                          <td className="px-3 py-2.5 font-mono text-[11px] whitespace-nowrap sticky left-0 bg-inherit border-r border-slate-200/70 align-top">
+                            <button
+                              type="button"
+                              onClick={() => setExpandedRowId(isExpanded ? null : rec.id)}
+                              className="flex items-center gap-1 font-bold text-slate-700 hover:text-indigo-700 cursor-pointer"
+                              title="Inspect source → destination mapping for this row"
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                              ) : (
+                                <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              )}
+                              <span>{rec.id}</span>
+                            </button>
+                            {rec.reviewedBy && (
+                              <span className="text-[9px] text-emerald-600 flex items-center gap-0.5 mt-0.5 pl-4">
+                                <Check className="w-2.5 h-2.5" /> Reviewed
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Mapped Column Cells */}
+                          {activeMappings.map(m => {
+                            const targetName = m.targetField && m.targetField !== 'UNMAPPED' ? m.targetField : m.sourceField;
+                            const isRejected = m.decisionStatus === 'rejected';
+                            const rawVal = rec.rawRow?.[m.sourceField] ?? '';
+                            const mappedVal = rec.mappedRow?.[targetName] ?? rawVal;
+                            const cellIssues = rowIssues.filter(i => i.field === m.sourceField);
+                            const cellError = cellIssues.find(i => i.severity === 'error');
+                            const cellWarning = cellIssues.find(i => i.severity === 'warning');
+                            const isChanged = rawVal !== mappedVal;
+                            const isThisCellEditing = isEditing && rec.sourceField === m.sourceField;
+
+                            return (
+                              <td
+                                key={m.id}
+                                title={
+                                  cellError
+                                    ? cellError.message
+                                    : cellWarning
+                                    ? cellWarning.message
+                                    : isChanged
+                                    ? `Transformed from "${rawVal}" → "${mappedVal}"`
+                                    : undefined
+                                }
+                                className={`px-3 py-2.5 align-top border-r border-slate-200/40 font-mono text-[11px] ${
+                                  isRejected
+                                    ? 'bg-slate-100/60 text-slate-400 italic'
+                                    : cellError
+                                    ? 'bg-rose-100/70 text-rose-900 ring-1 ring-inset ring-rose-300'
+                                    : cellWarning
+                                    ? 'bg-amber-100/60 text-amber-900 ring-1 ring-inset ring-amber-300'
+                                    : ''
+                                }`}
+                              >
+                                {isRejected ? (
+                                  <span className="text-[10px]">— dropped —</span>
+                                ) : isThisCellEditing ? (
+                                  <div className="flex flex-col gap-1">
+                                    <input
+                                      type="text"
+                                      value={editValue}
+                                      onChange={(e) => setEditValue(e.target.value)}
+                                      className="px-1.5 py-0.5 bg-white border border-indigo-400 rounded text-[11px] font-mono text-slate-900 focus:outline-none w-full min-w-[90px]"
+                                      autoFocus
+                                    />
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        onClick={() => handleSaveEdit(rec.id)}
+                                        className="px-2 py-0.5 bg-indigo-600 text-white rounded text-[10px] font-semibold hover:bg-indigo-700 cursor-pointer"
+                                      >
+                                        Save
+                                      </button>
+                                      <button
+                                        onClick={() => setEditingRecordId(null)}
+                                        className="text-slate-500 hover:text-slate-800 text-[10px] cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : batchViewMode === 'source' ? (
+                                  <div>
+                                    {rawVal ? (
+                                      <span className="font-medium text-slate-800">{rawVal}</span>
+                                    ) : (
+                                      <span className="italic text-slate-400">(empty)</span>
+                                    )}
+                                  </div>
+                                ) : batchViewMode === 'diff' ? (
+                                  <div className="space-y-0.5">
+                                    {isChanged ? (
+                                      <div className="flex flex-wrap items-center gap-1">
+                                        <span className="text-slate-400 line-through text-[10px]">
+                                          {rawVal || '(empty)'}
+                                        </span>
+                                        <ArrowRight className="w-2.5 h-2.5 text-indigo-500 shrink-0" />
+                                        <span className="font-bold text-indigo-800">
+                                          {mappedVal || '(empty)'}
+                                        </span>
+                                      </div>
+                                    ) : mappedVal ? (
+                                      <span className="text-slate-800">{mappedVal}</span>
+                                    ) : (
+                                      <span className="italic text-slate-400">(empty)</span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-1.5">
+                                    {mappedVal ? (
+                                      <span className={`${isChanged && !cellError && !cellWarning ? 'font-semibold text-indigo-900' : 'text-slate-800'}`}>
+                                        {mappedVal}
+                                      </span>
+                                    ) : (
+                                      <span className={`italic ${cellError ? 'text-rose-700 font-semibold' : 'text-slate-400'}`}>
+                                        (empty)
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+
+                                {/* Compact inline error/warning caption directly inside offending cell */}
+                                {!isRejected && !isThisCellEditing && cellError && (
+                                  <div className="text-[10px] font-sans font-semibold text-rose-700 mt-1 flex items-start gap-1 leading-tight">
+                                    <XCircle className="w-3 h-3 shrink-0 mt-0.5" />
+                                    <span className="line-clamp-2">{cellError.message}</span>
+                                  </div>
+                                )}
+                                {!isRejected && !isThisCellEditing && !cellError && cellWarning && (
+                                  <div className="text-[10px] font-sans font-medium text-amber-800 mt-1 flex items-start gap-1 leading-tight">
+                                    <AlertTriangle className="w-3 h-3 shrink-0 mt-0.5" />
+                                    <span className="line-clamp-2">{cellWarning.message}</span>
+                                  </div>
+                                )}
+                              </td>
+                            );
+                          })}
+
+                          {/* Row Status & Full Issues Summary */}
+                          <td className="px-3 py-2.5 align-top max-w-[280px]">
+                            {rec.status === 'auto_matched' && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Valid
+                              </span>
+                            )}
+                            {rec.status === 'needs_review' && (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                                  <AlertTriangle className="w-3 h-3 text-amber-700" /> Warning ({rowIssues.length || 1})
+                                </span>
+                                {rowIssues.length > 0 ? (
+                                  <ul className="space-y-0.5 text-[10px] text-amber-900 leading-tight">
+                                    {rowIssues.map((iss, iIdx) => (
+                                      <li key={iIdx}>• {iss.message}</li>
+                                    ))}
+                                  </ul>
+                                ) : (
+                                  <p className="text-[10px] text-amber-900 leading-tight">{rec.issueDescription}</p>
+                                )}
+                              </div>
+                            )}
+                            {rec.status === 'blocked' && (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-900 border border-rose-300">
+                                  <XCircle className="w-3 h-3 text-rose-700" /> Blocked ({rowIssues.length || 1})
+                                </span>
+                                {rowIssues.length > 0 ? (
+                                  <ul className="space-y-0.5 text-[10px] text-rose-900 leading-tight">
+                                    {rowIssues.map((iss, iIdx) => (
+                                      <li key={iIdx}>• {iss.message}</li>
+                                    ))}
+                                  </ul>
+                                ) : (
+                                  <p className="text-[10px] text-rose-900 leading-tight">{rec.issueDescription}</p>
+                                )}
+                              </div>
+                            )}
+                            {rec.status === 'quarantined' && (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-100 text-purple-900 border border-purple-300">
+                                  <Ban className="w-3 h-3 text-purple-700" /> Quarantined (DLQ)
+                                </span>
+                                <p className="text-[10px] text-purple-800/80 leading-tight">Isolated from destination load.</p>
+                              </div>
+                            )}
+                          </td>
+
+                          {/* Row Actions */}
+                          <td className="px-3 py-2.5 text-right align-top whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {rec.status === 'needs_review' && (
+                                <button
+                                  onClick={() => handleApproveRecord(rec.id, false)}
+                                  className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded transition-colors cursor-pointer"
+                                >
+                                  Approve
+                                </button>
+                              )}
+                              {rec.status === 'blocked' && (
+                                <>
+                                  <button
+                                    onClick={() => handleStartEdit(rec)}
+                                    className="px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded transition-colors cursor-pointer"
+                                  >
+                                    Fix
+                                  </button>
+                                  <button
+                                    onClick={() => handleQuarantineRecord(rec.id)}
+                                    className="px-2 py-1 text-[11px] font-semibold bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-300 rounded transition-colors cursor-pointer"
+                                  >
+                                    DLQ
+                                  </button>
+                                </>
+                              )}
+                              {rec.status === 'quarantined' && (
+                                <button
+                                  onClick={() => setRecords(prev => prev.map(r => r.id === rec.id ? { ...r, status: 'blocked' } : r))}
+                                  className="text-[10px] text-slate-500 hover:text-slate-800 underline font-mono cursor-pointer"
+                                >
+                                  Restore
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setExpandedRowId(isExpanded ? null : rec.id)}
+                                className="px-2 py-1 text-[11px] font-medium text-slate-600 hover:text-indigo-700 bg-white border border-slate-200 rounded transition-colors cursor-pointer"
+                              >
+                                {isExpanded ? 'Hide' : 'Inspect'}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+
+                        {/* Expandable Source → Destination Row Inspector */}
+                        {isExpanded && (
+                          <tr className="bg-slate-50/90">
+                            <td colSpan={activeMappings.length + 3} className="px-4 py-3 border-t border-slate-200">
+                              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-500 mb-2 font-bold">
+                                Row {rec.id} — Full Source → Destination Field Breakdown
+                              </div>
+                              <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                                <table className="w-full text-[11px] text-left">
+                                  <thead className="bg-slate-100 text-[10px] font-mono uppercase text-slate-500 border-b border-slate-200">
+                                    <tr>
+                                      <th className="px-3 py-1.5">Source Field</th>
+                                      <th className="px-3 py-1.5">Source Value</th>
+                                      <th className="px-3 py-1.5">Rule / Transform</th>
+                                      <th className="px-3 py-1.5">Target Field</th>
+                                      <th className="px-3 py-1.5">Destination Value</th>
+                                      <th className="px-3 py-1.5">Validation</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 font-mono">
+                                    {activeMappings.map(m => {
+                                      const targetName = m.targetField && m.targetField !== 'UNMAPPED' ? m.targetField : m.sourceField;
+                                      const rawVal = rec.rawRow?.[m.sourceField] ?? '';
+                                      const mappedVal = rec.mappedRow?.[targetName] ?? rawVal;
+                                      const cellIssues = rowIssues.filter(i => i.field === m.sourceField);
+                                      return (
+                                        <tr key={m.id}>
+                                          <td className="px-3 py-1.5 text-slate-700 font-semibold">{m.sourceField}</td>
+                                          <td className="px-3 py-1.5 text-slate-600">{rawVal || <span className="italic text-slate-400">(empty)</span>}</td>
+                                          <td className="px-3 py-1.5 font-sans text-slate-500 text-[10px]">
+                                            {m.decisionStatus === 'rejected'
+                                              ? 'Dropped (rejected)'
+                                              : m.transformation || 'Direct map'}
+                                          </td>
+                                          <td className="px-3 py-1.5 text-indigo-700 font-semibold">
+                                            {targetName}
+                                            {m.conceptName && (
+                                              <span className="font-sans font-normal text-slate-400 ml-1 text-[10px]">
+                                                ({m.conceptName.replace(/_/g, ' ')})
+                                              </span>
+                                            )}
+                                          </td>
+                                          <td className="px-3 py-1.5 font-bold text-slate-900">
+                                            {m.decisionStatus === 'rejected'
+                                              ? <span className="text-slate-400 font-normal italic">—</span>
+                                              : (mappedVal || <span className="italic text-slate-400 font-normal">(empty)</span>)}
+                                          </td>
+                                          <td className="px-3 py-1.5 font-sans text-[10px]">
+                                            {cellIssues.length === 0 ? (
+                                              <span className="text-emerald-700 font-medium">OK</span>
+                                            ) : (
+                                              cellIssues.map((iss, idx) => (
+                                                <div
+                                                  key={idx}
+                                                  className={iss.severity === 'error' ? 'text-rose-700 font-semibold' : 'text-amber-800 font-medium'}
+                                                >
+                                                  {iss.message}
+                                                </div>
+                                              ))
+                                            )}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+        /* The Schema-Level Exception Table (when no batch file is loaded) */
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-700">
             <thead className="bg-slate-100/90 text-[10px] text-slate-500 uppercase font-mono tracking-wider border-b border-slate-200">
@@ -1424,6 +1978,7 @@ export const HumanInTheLoopExecutionConsole: React.FC<HumanInTheLoopExecutionCon
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* AUDIT SIGN-OFF & COMPLIANCE FOOTER */}
