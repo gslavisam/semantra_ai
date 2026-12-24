@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { authFetch } from '../utils/authClient';
 import { 
   Bot, 
   Cpu, 
@@ -788,7 +789,7 @@ export const SystemConfigView: React.FC<SystemConfigViewProps> = ({
   // Fetch backend circuit breaker status on load
   const refreshBackendBreaker = async () => {
     try {
-      const res = await fetch('/api/ai/circuit-breaker/status');
+      const res = await authFetch('/api/ai/circuit-breaker/status');
       if (res.ok) {
         const data = await res.json();
         setCbMetrics(data);
@@ -801,7 +802,7 @@ export const SystemConfigView: React.FC<SystemConfigViewProps> = ({
   const handleResetBreaker = async () => {
     globalCircuitBreaker.reset();
     try {
-      await fetch('/api/ai/circuit-breaker/reset', { method: 'POST' });
+      await authFetch('/api/ai/circuit-breaker/reset', { method: 'POST' });
     } catch (e) {
       // client-side reset fallback
     }
@@ -811,7 +812,7 @@ export const SystemConfigView: React.FC<SystemConfigViewProps> = ({
   const handleTripBreaker = async () => {
     globalCircuitBreaker.trip('Manual Steward Test Simulation');
     try {
-      await fetch('/api/ai/circuit-breaker/trip', {
+      await authFetch('/api/ai/circuit-breaker/trip', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason: 'Manual Steward Test Simulation' })
@@ -891,7 +892,7 @@ export const SystemConfigView: React.FC<SystemConfigViewProps> = ({
     }
 
     try {
-      const res = await fetch('/api/ai/test-connection', {
+      const res = await authFetch('/api/ai/test-connection', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

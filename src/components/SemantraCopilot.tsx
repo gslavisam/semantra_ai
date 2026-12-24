@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Bot, Send, Sparkles, X, RotateCcw, ChevronRight, HelpCircle, ShieldCheck, GitBranch, CheckCircle2, AlertTriangle, Layers, FileCode2 } from 'lucide-react';
+import { authFetch } from '../utils/authClient';
 
 export interface CopilotMessage {
   id: string;
@@ -571,7 +572,7 @@ Your query seems outside our core data workbench features, or requires further d
     setIsTyping(true);
 
     try {
-      const response = await fetch('/api/ai/copilot', {
+      const response = await authFetch('/api/ai/copilot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

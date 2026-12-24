@@ -19,6 +19,18 @@ import { MultiProtocolTranslationStudio } from './components/MultiProtocolTransl
 import { HumanInTheLoopExecutionConsole } from './components/HumanInTheLoopExecutionConsole';
 import { McpGatewayStudio } from './components/McpGatewayStudio';
 import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
+import { LoginScreen } from './components/LoginScreen';
+import {
+  APP_ROLE_LABELS,
+  AppRole,
+  AuthStatusResponse,
+  EffectiveAuthProfile,
+  authFetch,
+  getAuthToken,
+  parseAuthJson,
+  setAuthToken,
+  setUnauthorizedHandler,
+} from './utils/authClient';
 
 import { 
   MappingRow, 
@@ -59,7 +71,9 @@ import {
   Bot,
   RotateCcw,
   Network,
-  ShieldCheck
+  ShieldCheck,
+  LogOut,
+  Lock
 } from 'lucide-react';
 
 
@@ -158,12 +172,125 @@ export function generateProposalsFromMappings(rows: MappingRow[]): DecisionPropo
 }
 
 export default function App() {
+  // Server-side Auth & RBAC state (token strictly in React memory)
+  const [authLoading, setAuthLoading] = useState<boolean>(true);
+  const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
+  const [authProfile, setAuthProfile] = useState<EffectiveAuthProfile | null>(null);
+  const [savedAdminSession, setSavedAdminSession] = useState<{
+    token: string;
+    profile: EffectiveAuthProfile;
+  } | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
   // Top level Tab state with localStorage
   const [activeTab, setActiveTab] = useState<string>(() => {
     try {
       return localStorage.getItem(LOCAL_STORAGE_KEY_TAB) || 'workspace';
     } catch { return 'workspace'; }
   });
+
+  const fetchAuthStatus = async () => {
+    try {
+      const res = await authFetch('/api/auth/status');
+      const data = await parseAuthJson<AuthStatusResponse>(res, 'Unable to check auth status');
+      setAuthStatus(data);
+    } catch {
+      setAuthStatus({
+        authEnabled: true,
+        setupRequired: false,
+        envConfigured: false,
+        roles: [],
+        mcpRoles: ['finance_manager', 'analyst', 'restricted_user'],
+        allTabs: Object.keys(TAB_LABELS),
+      });
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setAuthToken(null);
+      setAuthProfile(null);
+      setSavedAdminSession(null);
+      setAuthNotice('Your session expired or the server restarted. Please sign in again.');
+      fetchAuthStatus();
+    });
+    fetchAuthStatus();
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  useEffect(() => {
+    if (authProfile && authProfile.allowedTabs.length > 0 && !authProfile.allowedTabs.includes(activeTab)) {
+      setActiveTab(authProfile.allowedTabs[0]);
+    }
+  }, [authProfile, activeTab]);
+
+  const handleAuthenticated = (token: string, profile: EffectiveAuthProfile) => {
+    setAuthToken(token);
+    setAuthProfile(profile);
+    setSavedAdminSession(null);
+    setAuthNotice(null);
+    setAuthStatus((prev) => (prev ? { ...prev, setupRequired: false } : prev));
+    if (!profile.allowedTabs.includes(activeTab) && profile.allowedTabs.length > 0) {
+      setActiveTab(profile.allowedTabs[0]);
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await authFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore network errors on logout
+    }
+    setAuthToken(null);
+    setAuthProfile(null);
+    setSavedAdminSession(null);
+    setAuthNotice(null);
+    fetchAuthStatus();
+  };
+
+  const handlePreviewRole = async (targetRole: AppRole) => {
+    if (!authProfile || authProfile.role !== 'admin' || authProfile.isPreview) return;
+    const currentRes = await authFetch('/api/auth/preview-role', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: targetRole }),
+    });
+    const data = await parseAuthJson<{ token: string; profile: EffectiveAuthProfile }>(
+      currentRes,
+      'Failed to start role preview'
+    );
+    const currentAdminToken = getAuthToken();
+    if (currentAdminToken) {
+      setSavedAdminSession({ token: currentAdminToken, profile: authProfile });
+    }
+    setAuthToken(data.token);
+    setAuthProfile(data.profile);
+    if (!data.profile.allowedTabs.includes(activeTab) && data.profile.allowedTabs.length > 0) {
+      setActiveTab(data.profile.allowedTabs[0]);
+    }
+  };
+
+  const handleExitPreview = () => {
+    if (!savedAdminSession) {
+      handleLogout();
+      return;
+    }
+    setAuthToken(savedAdminSession.token);
+    setAuthProfile(savedAdminSession.profile);
+    setSavedAdminSession(null);
+    setActiveTab('admin');
+  };
+
+  const handleRefreshPolicy = async () => {
+    const res = await authFetch('/api/auth/me');
+    const data = await parseAuthJson<{ profile: EffectiveAuthProfile }>(
+      res,
+      'Failed to refresh profile policy'
+    );
+    setAuthProfile(data.profile);
+  };
   
   // Workspace sub-steps with localStorage
   const [workspaceStep, setWorkspaceStep] = useState<any>(() => {
@@ -1017,6 +1144,10 @@ export default function App() {
             setCanonicalConcepts={setCanonicalConcepts}
             stewardshipItems={stewardshipItems} 
             setStewardshipItems={setStewardshipItems}
+            isAdmin={authProfile?.role === 'admin' && !authProfile?.isPreview}
+            currentUsername={authProfile?.username || ''}
+            onPreviewRole={handlePreviewRole}
+            onPolicyUpdated={handleRefreshPolicy}
           />
         );
 
@@ -1066,6 +1197,8 @@ export default function App() {
             canonicalConcepts={canonicalConcepts}
             aiProvider={aiConfig.provider}
             aiModelName={aiConfig.modelName}
+            allowedMcpRoles={authProfile?.allowedMcpRoles}
+            defaultMcpRole={authProfile?.defaultMcpRole}
           />
         );
 
@@ -1073,6 +1206,27 @@ export default function App() {
         return null;
     }
   };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen soft-slate-canvas flex items-center justify-center p-6 font-sans text-slate-600">
+        <div className="text-xs font-mono uppercase tracking-widest">Checking session...</div>
+      </div>
+    );
+  }
+
+  if (!authProfile) {
+    return (
+      <LoginScreen
+        setupRequired={Boolean(authStatus?.setupRequired)}
+        envConfigured={Boolean(authStatus?.envConfigured)}
+        onAuthenticated={handleAuthenticated}
+        sessionNotice={authNotice}
+      />
+    );
+  }
+
+  const isTabAllowed = authProfile.allowedTabs.includes(activeTab);
 
   return (
     <div className="min-h-screen soft-slate-canvas flex font-sans text-slate-800">
@@ -1087,53 +1241,97 @@ export default function App() {
         mappingCount={mappings.length}
         lowConfidenceCount={mappings.filter(m => m.confidence === 'low' || m.confidence === 'medium').length}
         selectedPreset={selectedPreset}
+        allowedTabs={authProfile.allowedTabs}
       />
 
       {/* Main Layout Container */}
       <main className="flex-1 flex flex-col min-w-0 soft-slate-main">
+        {/* Role Preview Banner */}
+        {authProfile.isPreview && (
+          <div className="bg-amber-100 border-b border-amber-300 px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+            <div className="flex items-center gap-2 font-medium">
+              <Eye className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+              <span>
+                Previewing application as <strong>{APP_ROLE_LABELS[authProfile.role]}</strong> ({authProfile.allowedTabs.length} screens · MCP: <code className="font-mono">{authProfile.allowedMcpRoles.join(', ')}</code>)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleExitPreview}
+              className="px-3 py-1 bg-amber-900 hover:bg-amber-800 text-white rounded-md text-[11px] font-semibold transition-colors cursor-pointer"
+            >
+              Return to Admin
+            </button>
+          </div>
+        )}
+
         {/* Top Navbar */}
         <header className="bg-white border-b border-slate-200 h-16 flex items-center justify-between px-8 shrink-0">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <span className="text-xs font-mono font-bold text-slate-600 uppercase tracking-wider bg-slate-100 px-2.5 py-1 rounded">
               {TAB_LABELS[activeTab] || activeTab}
             </span>
+            {!authProfile.canEdit && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded uppercase">
+                <Lock className="w-3 h-3" />
+                Read-Only
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <PWAInstallButton />
             {/* Governed MCP Gateway Quick Access */}
-            <button
-              onClick={() => setActiveTab('mcp_gateway')}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-mono font-semibold transition-colors cursor-pointer ${
-                activeTab === 'mcp_gateway'
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-              title="Open Governed MCP Gateway for external AI clients (/mcp)"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span>MCP: /mcp</span>
-            </button>
+            {authProfile.allowedTabs.includes('mcp_gateway') && (
+              <button
+                onClick={() => setActiveTab('mcp_gateway')}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-mono font-semibold transition-colors cursor-pointer ${
+                  activeTab === 'mcp_gateway'
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+                title="Open Governed MCP Gateway for external AI clients (/mcp)"
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span>MCP: {authProfile.defaultMcpRole}</span>
+              </button>
+            )}
             {/* Active AI Model Badge */}
-            <button
-              onClick={() => setActiveTab('system')}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-indigo-100 bg-indigo-50/60 text-xs font-mono font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
-              title="Click to configure AI Model & OpenAPI specs"
-            >
-              <Bot className="w-3.5 h-3.5 text-indigo-600" />
-              <span>Model: {aiConfig.modelName}</span>
-            </button>
+            {authProfile.allowedTabs.includes('system') && (
+              <button
+                onClick={() => setActiveTab('system')}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-indigo-100 bg-indigo-50/60 text-xs font-mono font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
+                title="Click to configure AI Model & OpenAPI specs"
+              >
+                <Bot className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Model: {aiConfig.modelName}</span>
+              </button>
+            )}
 
-            {/* Storage mode indicator */}
-            <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-600" title="Workspace state is stored locally in your browser session">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span>Local Session</span>
-            </div>
-            <div 
-              className="w-8 h-8 rounded-full bg-slate-900 text-white font-mono font-bold flex items-center justify-center text-xs shadow-inner cursor-pointer hover:bg-slate-800 transition-colors"
-              title="Analyst / Data Steward User Profile"
-            >
-              A
+            {/* Authenticated User & Role Pill */}
+            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+              <div
+                className="w-8 h-8 rounded-full bg-slate-900 text-white font-mono font-bold flex items-center justify-center text-xs shadow-inner"
+                title={`${authProfile.displayName} (${authProfile.username})`}
+              >
+                {(authProfile.displayName || authProfile.username).slice(0, 1).toUpperCase()}
+              </div>
+              <div className="hidden md:flex flex-col leading-tight">
+                <span className="text-xs font-semibold text-slate-900 max-w-[120px] truncate">
+                  {authProfile.displayName}
+                </span>
+                <span className="text-[10px] font-mono uppercase text-slate-500">
+                  {APP_ROLE_LABELS[authProfile.role]}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={authProfile.isPreview ? handleExitPreview : handleLogout}
+                className="p-1.5 text-slate-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                title={authProfile.isPreview ? 'Exit role preview' : 'Sign out'}
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
             </div>
           </div>
         </header>
@@ -1141,7 +1339,26 @@ export default function App() {
 
         {/* Dynamic Inner Panel Workspace */}
         <div className="flex-1 overflow-y-auto p-8 max-w-7xl w-full mx-auto">
-          {renderTabContent()}
+          {isTabAllowed ? (
+            renderTabContent()
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-3 max-w-md mx-auto mt-12">
+              <div className="w-10 h-10 rounded-full bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+                <Lock className="w-5 h-5" />
+              </div>
+              <h3 className="text-sm font-bold text-slate-900">Access Restricted</h3>
+              <p className="text-xs text-slate-600">
+                Your current role (<strong>{APP_ROLE_LABELS[authProfile.role]}</strong>) does not have permission to view this screen.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab(authProfile.allowedTabs[0] || 'workspace')}
+                className="px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold cursor-pointer"
+              >
+                Go to Allowed Screen
+              </button>
+            </div>
+          )}
         </div>
       </main>
 

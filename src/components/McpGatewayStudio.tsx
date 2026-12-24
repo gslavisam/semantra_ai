@@ -21,6 +21,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { CanonicalConcept, CatalogEntry, MappingRow } from '../types';
+import { authFetch } from '../utils/authClient';
 
 type McpRole = 'finance_manager' | 'analyst' | 'restricted_user';
 type StudioTab = 'catalog' | 'connect' | 'explorer' | 'eval' | 'audit';
@@ -117,6 +118,8 @@ interface McpGatewayStudioProps {
   canonicalConcepts: CanonicalConcept[];
   aiProvider?: string;
   aiModelName?: string;
+  allowedMcpRoles?: McpRole[];
+  defaultMcpRole?: McpRole;
 }
 
 const OUTCOME_STYLES: Record<'ALLOWED' | 'MASKED' | 'DENIED', string> = {
@@ -138,11 +141,22 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
   canonicalConcepts,
   aiProvider,
   aiModelName,
+  allowedMcpRoles,
+  defaultMcpRole,
 }) => {
   const [activeTab, setActiveTab] = useState<StudioTab>('catalog');
 
+  const effectiveAllowedMcp: McpRole[] =
+    allowedMcpRoles && allowedMcpRoles.length > 0
+      ? allowedMcpRoles
+      : ['finance_manager', 'analyst', 'restricted_user'];
+  const effectiveDefaultMcp: McpRole =
+    defaultMcpRole && effectiveAllowedMcp.includes(defaultMcpRole)
+      ? defaultMcpRole
+      : effectiveAllowedMcp[0];
+
   // Server-issued session token held strictly in React memory (never localStorage)
-  const [activeRole, setActiveRole] = useState<McpRole>('analyst');
+  const [activeRole, setActiveRole] = useState<McpRole>(effectiveDefaultMcp);
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string>('');
   const [sessionLoading, setSessionLoading] = useState<boolean>(false);
@@ -222,7 +236,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
     setSessionLoading(true);
     setGatewayError(null);
     try {
-      const res = await fetch('/api/mcp/session', {
+      const res = await authFetch('/api/mcp/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ role }),
@@ -245,7 +259,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
     const tokenToUse = tokenOverride !== undefined ? tokenOverride : sessionToken;
     setIsLoadingOverview(true);
     try {
-      const res = await fetch('/api/mcp/overview', {
+      const res = await authFetch('/api/mcp/overview', {
         headers: tokenToUse ? { Authorization: `Bearer ${tokenToUse}` } : {},
       });
       const data = await parseJsonSafe(res, 'Overview request failed');
@@ -266,7 +280,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
     setIsSyncing(true);
     setGatewayError(null);
     try {
-      const res = await fetch('/api/mcp/sync', {
+      const res = await authFetch('/api/mcp/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -290,7 +304,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
   useEffect(() => {
     let mounted = true;
     const init = async () => {
-      const token = await issueSession('analyst');
+      const token = await issueSession(effectiveDefaultMcp);
       if (mounted) {
         await handleSyncSemantraArtifacts(token);
       }
@@ -300,7 +314,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
       mounted = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [effectiveDefaultMcp]);
 
   const handleRoleSwitch = async (role: McpRole) => {
     const token = await issueSession(role);
@@ -413,7 +427,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
     setIsRunningEval(true);
     setGatewayError(null);
     try {
-      const res = await fetch('/api/mcp/eval/run', { method: 'POST' });
+      const res = await authFetch('/api/mcp/eval/run', { method: 'POST' });
       const data = await parseJsonSafe(res, 'Eval suite request failed');
       if (!res.ok) throw new Error(data.error || 'Eval suite failed');
       setEvalReport(data);
@@ -439,7 +453,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
     setNlProbeResult(null);
 
     try {
-      const res = await fetch('/api/mcp/eval/nl-probe', {
+      const res = await authFetch('/api/mcp/eval/nl-probe', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -487,7 +501,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
 
   const handleDownloadSemanticYaml = async () => {
     try {
-      const res = await fetch('/api/mcp/export/yaml?inline=1');
+      const res = await authFetch('/api/mcp/export/yaml?inline=1');
       if (!res.ok) throw new Error('Failed to export semantic_catalog.yaml');
       const yaml = await res.text();
       const blob = new Blob([yaml], { type: 'text/yaml;charset=utf-8' });
@@ -506,7 +520,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
     setIsLoadingYaml(true);
     setGatewayError(null);
     try {
-      const res = await fetch('/api/mcp/export/yaml?inline=1');
+      const res = await authFetch('/api/mcp/export/yaml?inline=1');
       if (!res.ok) throw new Error('Failed to load semantic_catalog.yaml preview');
       const yaml = await res.text();
       setYamlPreview(yaml);
@@ -528,7 +542,7 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
     setIsRunningCompare(true);
     setCompareError(null);
     try {
-      const res = await fetch('/api/mcp/eval/compare', {
+      const res = await authFetch('/api/mcp/eval/compare', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ providers: ['gemini', 'anthropic'] }),
@@ -699,20 +713,25 @@ export const McpGatewayStudio: React.FC<McpGatewayStudioProps> = ({
                   : role === 'analyst'
                   ? 'Data Analyst'
                   : 'Restricted User';
+              const isAllowed = effectiveAllowedMcp.includes(role);
               const isSelected = activeRole === role;
               return (
                 <button
                   key={role}
                   type="button"
-                  disabled={sessionLoading}
-                  onClick={() => handleRoleSwitch(role)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    isSelected
-                      ? 'bg-white text-slate-900 font-semibold shadow-xs border border-slate-200'
-                      : 'text-slate-600 hover:text-slate-900'
+                  disabled={sessionLoading || !isAllowed}
+                  onClick={() => isAllowed && handleRoleSwitch(role)}
+                  title={!isAllowed ? `Locked by your application role policy (${role} not permitted)` : `Switch MCP session to ${label}`}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+                    !isAllowed
+                      ? 'text-slate-400 cursor-not-allowed opacity-60'
+                      : isSelected
+                      ? 'bg-white text-slate-900 font-semibold shadow-xs border border-slate-200 cursor-pointer'
+                      : 'text-slate-600 hover:text-slate-900 cursor-pointer'
                   }`}
                 >
-                  {label}
+                  {!isAllowed && <Lock className="w-3 h-3" />}
+                  <span>{label}</span>
                 </button>
               );
             })}

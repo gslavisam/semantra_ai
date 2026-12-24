@@ -28,6 +28,7 @@ interface SidebarProps {
   activeBranch?: string;
   selectedPreset?: string;
   workspaceStep?: string;
+  allowedTabs?: string[];
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ 
@@ -40,9 +41,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   lowConfidenceCount = 1,
   activeBranch = 'main',
   selectedPreset = 'customer_sales_area',
-  workspaceStep = 'setup'
+  workspaceStep = 'setup',
+  allowedTabs
 }) => {
-  const primaryMenuItems = [
+  const allPrimaryMenuItems = [
     { id: 'workspace', label: 'Workspace', icon: FolderGit2, description: 'Design & Map Data' },
     { id: 'catalog', label: 'Catalog', icon: SearchCode, description: 'Approved Concept Reuse' },
     { id: 'benchmarks', label: 'Benchmarks', icon: TrendingUp, description: 'Evaluation & Impact' },
@@ -51,7 +53,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'system', label: 'AI & System Settings', icon: Settings, description: 'Models & API Contract' }
   ];
 
-  const enterpriseLabItems = [
+  const allEnterpriseLabItems = [
     { id: 'hitl_execution', label: 'HITL Execution Console', icon: ShieldCheck, description: 'Dry-Run & Exception Gate' },
     { id: 'schema_drift', label: 'Schema Drift Studio', icon: GitBranch, description: 'Dynamic JSONB & DLQ' },
     { id: 'type_coercion', label: 'Type Coercion Studio', icon: FileCheck, description: 'Strict ISO & Numeric Casting' },
@@ -59,6 +61,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'transactional_outbox', label: 'Transactional Outbox', icon: Radio, description: 'CDC Debezium & Kafka Relay' },
     { id: 'protocol_translation', label: 'Multi-Protocol Studio', icon: ArrowLeftRight, description: 'GraphQL AST ⇄ gRPC FieldMask' }
   ];
+
+  const allowSet = allowedTabs ? new Set(allowedTabs) : null;
+  const primaryMenuItems = allowSet ? allPrimaryMenuItems.filter(i => allowSet.has(i.id)) : allPrimaryMenuItems;
+  const enterpriseLabItems = allowSet ? allEnterpriseLabItems.filter(i => allowSet.has(i.id)) : allEnterpriseLabItems;
 
   const isAnyStudioActive = enterpriseLabItems.some(item => item.id === activeTab);
   const [isStudiosOpen, setIsStudiosOpen] = useState<boolean>(true);
@@ -108,6 +114,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Enterprise Architecture Labs Accordion */}
+        {enterpriseLabItems.length > 0 && (
         <div className="p-4 pt-2 space-y-1 border-t border-slate-800/60">
           <button
             type="button"
@@ -164,6 +171,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Sidebar Footer */}

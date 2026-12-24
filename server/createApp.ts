@@ -17,6 +17,22 @@ import {
   exportSemanticCatalogYaml,
   MCP_COMPARE_EVAL_CASES,
 } from "./mcpGateway.js";
+import {
+  ALL_APP_ROLES,
+  AppRole,
+  AuthSessionPayload,
+  getAuthStatus,
+  claimInitialAdmin,
+  authenticateUser,
+  issueAuthToken,
+  verifyAuthHeader,
+  getRolePolicies,
+  getEffectiveAuthProfile,
+  updateRolePolicy,
+  listUsersPublic,
+  upsertRuntimeUser,
+  deleteRuntimeUser,
+} from "./auth.js";
 
 // ==========================================
 // PII MASKING ENGINE (SERVER-SIDE)
@@ -368,6 +384,152 @@ export function createApiApp(): express.Express {
     });
   });
 
+  // ==========================================
+  // SERVER-SIDE AUTH & RBAC ROUTES (X-Semantra-Auth)
+  // ==========================================
+  const getAuthSession = (req: express.Request): AuthSessionPayload | null =>
+    verifyAuthHeader(req.headers["x-semantra-auth"]);
+
+  const requireAuth: express.RequestHandler = (req, res, next) => {
+    const session = getAuthSession(req);
+    if (!session) {
+      return res.status(401).json({
+        error: "Authentication required. Please sign in with a valid X-Semantra-Auth Bearer token.",
+      });
+    }
+    (req as any).authSession = session;
+    next();
+  };
+
+  const requireAdmin: express.RequestHandler = (req, res, next) => {
+    const session = (req as any).authSession as AuthSessionPayload | undefined ?? getAuthSession(req);
+    if (!session) {
+      return res.status(401).json({ error: "Authentication required." });
+    }
+    if (session.role !== "admin" || session.isPreview) {
+      return res.status(403).json({ error: "Administrator privileges required." });
+    }
+    (req as any).authSession = session;
+    next();
+  };
+
+  // Public auth status
+  app.get("/api/auth/status", (_req, res) => {
+    res.json(getAuthStatus());
+  });
+
+  // First-run admin setup claim (locked once claimed or when env credentials exist)
+  app.post("/api/auth/setup", (req, res) => {
+    const result = claimInitialAdmin({
+      username: req.body?.username,
+      password: req.body?.password,
+      displayName: req.body?.displayName,
+    });
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    const issued = issueAuthToken(result.user);
+    return res.status(201).json({
+      token: issued.token,
+      profile: getEffectiveAuthProfile(issued.session),
+    });
+  });
+
+  // Standard username/password login
+  app.post("/api/auth/login", (req, res) => {
+    const result = authenticateUser(req.body?.username, req.body?.password);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    const issued = issueAuthToken(result.user);
+    return res.json({
+      token: issued.token,
+      profile: getEffectiveAuthProfile(issued.session),
+    });
+  });
+
+  // Logout (stateless token; client clears in-memory state)
+  app.post("/api/auth/logout", (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  // Authenticated profile & policy
+  app.get("/api/auth/me", requireAuth, (req, res) => {
+    const session = (req as any).authSession as AuthSessionPayload;
+    res.json({ profile: getEffectiveAuthProfile(session) });
+  });
+
+  app.get("/api/auth/policy", requireAuth, (_req, res) => {
+    res.json({ policies: getRolePolicies() });
+  });
+
+  // Admin-only policy & user management routes
+  app.put("/api/auth/policy", requireAuth, requireAdmin, (req, res) => {
+    const result = updateRolePolicy(req.body?.policies);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    res.json({ policies: result.policies });
+  });
+
+  app.get("/api/auth/users", requireAuth, requireAdmin, (_req, res) => {
+    res.json({ users: listUsersPublic() });
+  });
+
+  app.post("/api/auth/users", requireAuth, requireAdmin, (req, res) => {
+    const result = upsertRuntimeUser({
+      username: req.body?.username,
+      password: req.body?.password,
+      displayName: req.body?.displayName,
+      role: req.body?.role,
+      allowedMcpRoles: req.body?.allowedMcpRoles,
+      defaultMcpRole: req.body?.defaultMcpRole,
+    });
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    res.status(201).json({ user: result.user, users: listUsersPublic() });
+  });
+
+  app.delete("/api/auth/users/:username", requireAuth, requireAdmin, (req, res) => {
+    const session = (req as any).authSession as AuthSessionPayload;
+    const rawUsername = Array.isArray(req.params.username) ? req.params.username[0] : req.params.username;
+    const result = deleteRuntimeUser(rawUsername, session.username);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    res.json({ ok: true, users: listUsersPublic() });
+  });
+
+  // Admin-only role preview token (impersonation banner in UI)
+  app.post("/api/auth/preview-role", requireAuth, requireAdmin, (req, res) => {
+    const session = (req as any).authSession as AuthSessionPayload;
+    const targetRole = req.body?.role as AppRole;
+    if (!ALL_APP_ROLES.includes(targetRole)) {
+      return res.status(400).json({ error: "Invalid target role." });
+    }
+    const issued = issueAuthToken(
+      {
+        username: `preview-${targetRole}`,
+        displayName: `Preview (${targetRole})`,
+        role: targetRole,
+      },
+      { isPreview: true, impersonatedBy: session.username }
+    );
+    res.json({
+      token: issued.token,
+      profile: getEffectiveAuthProfile(issued.session),
+    });
+  });
+
+  // Fail-closed guard for all remaining /api/* endpoints (leaves /mcp direct JSON-RPC untouched)
+  app.use((req, res, next) => {
+    if (req.path === "/mcp" || req.path.startsWith("/mcp/")) return next();
+    if (req.path === "/api/health" || req.path.startsWith("/api/auth/")) return next();
+    if (req.path.startsWith("/api/")) return requireAuth(req, res, next);
+    next();
+  });
+
   // Live server-side connection test (never accepts API keys from client)
   app.post("/api/ai/test-connection", async (req, res) => {
     const provider = resolveAIProvider(req.body?.provider);
@@ -433,15 +595,15 @@ export function createApiApp(): express.Express {
     res.json(serverCircuitBreaker.getMetrics());
   });
 
-  // Circuit Breaker Reset Endpoint
-  app.post("/api/ai/circuit-breaker/reset", (req, res) => {
+  // Circuit Breaker Reset Endpoint (admin only)
+  app.post("/api/ai/circuit-breaker/reset", requireAdmin, (req, res) => {
     serverCircuitBreaker.reset();
     res.json({ message: "Circuit breaker reset to CLOSED", metrics: serverCircuitBreaker.getMetrics() });
   });
 
-  // Circuit Breaker Trip Endpoint (Testing & Simulation)
-  app.post("/api/ai/circuit-breaker/trip", (req, res) => {
-    serverCircuitBreaker.trip(req.body.reason || "Manual steward test trip");
+  // Circuit Breaker Trip Endpoint (admin only)
+  app.post("/api/ai/circuit-breaker/trip", requireAdmin, (req, res) => {
+    serverCircuitBreaker.trip(req.body?.reason || "Manual steward test trip");
     res.json({ message: "Circuit breaker manually tripped to OPEN", metrics: serverCircuitBreaker.getMetrics() });
   });
 
@@ -1309,6 +1471,15 @@ CRITICAL RULES:
       return res.status(400).json({
         error: "Invalid role. Expected one of: finance_manager, analyst, restricted_user.",
       });
+    }
+    const authSession = (req as any).authSession as AuthSessionPayload | undefined;
+    if (authSession) {
+      const profile = getEffectiveAuthProfile(authSession);
+      if (!profile.allowedMcpRoles.includes(requestedRole)) {
+        return res.status(403).json({
+          error: `MCP access level '${requestedRole}' is not permitted for role '${profile.role}'. Allowed: ${profile.allowedMcpRoles.join(", ")}.`,
+        });
+      }
     }
     const issued = issueMcpSessionToken(requestedRole);
     res.json(issued);

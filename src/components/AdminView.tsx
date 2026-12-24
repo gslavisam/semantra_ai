@@ -57,21 +57,31 @@ import { ImportOverlayModal } from './ImportOverlayModal';
 import { AddKnowledgeConceptModal } from './AddKnowledgeConceptModal';
 import { ImportKnowledgeModal } from './ImportKnowledgeModal';
 import { ImportEnrichmentStudio } from './ImportEnrichmentStudio';
+import { UsersAndRolesPanel } from './UsersAndRolesPanel';
+import { AppRole, authFetch } from '../utils/authClient';
 
 interface AdminViewProps {
   canonicalConcepts: CanonicalConcept[];
   setCanonicalConcepts: React.Dispatch<React.SetStateAction<CanonicalConcept[]>>;
   stewardshipItems: StewardshipItem[];
   setStewardshipItems: React.Dispatch<React.SetStateAction<StewardshipItem[]>>;
+  isAdmin?: boolean;
+  currentUsername?: string;
+  onPreviewRole?: (role: AppRole) => Promise<void>;
+  onPolicyUpdated?: () => Promise<void>;
 }
 
 export const AdminView: React.FC<AdminViewProps> = ({ 
   canonicalConcepts, 
   setCanonicalConcepts,
   stewardshipItems,
-  setStewardshipItems
+  setStewardshipItems,
+  isAdmin = false,
+  currentUsername = '',
+  onPreviewRole,
+  onPolicyUpdated
 }) => {
-  const [activeSection, setActiveSection] = useState<'Canonical' | 'Knowledge' | 'Overlays & Runtime' | 'Stewardship' | 'Audit Trail' | 'Import & AI Studio'>('Canonical');
+  const [activeSection, setActiveSection] = useState<'Canonical' | 'Knowledge' | 'Overlays & Runtime' | 'Stewardship' | 'Audit Trail' | 'Import & AI Studio' | 'Users & Roles'>('Canonical');
   const [conceptSearch, setConceptSearch] = useState('');
   const [conceptFocus, setConceptFocus] = useState('All concepts');
   const [selectedSourceSystem, setSelectedSourceSystem] = useState('All source systems');
@@ -862,7 +872,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
   useEffect(() => {
     const fetchBackendData = async () => {
       try {
-        const canonicalRes = await fetch('/api/knowledge/canonical-concepts');
+        const canonicalRes = await authFetch('/api/knowledge/canonical-concepts');
         if (canonicalRes.ok && (canonicalRes.headers.get('content-type') || '').includes('application/json')) {
           const canonicalData = await canonicalRes.json();
           if (Array.isArray(canonicalData) && canonicalData.length > 0) {
@@ -885,7 +895,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           }
         }
 
-        const knowledgeRes = await fetch('/api/knowledge/concepts');
+        const knowledgeRes = await authFetch('/api/knowledge/concepts');
         if (knowledgeRes.ok && (knowledgeRes.headers.get('content-type') || '').includes('application/json')) {
           const knowledgeData = await knowledgeRes.json();
           if (Array.isArray(knowledgeData) && knowledgeData.length > 0) {
@@ -1099,7 +1109,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
       {/* Governance Section Tab Bar */}
       <div className="border-b border-slate-200 pb-3">
         <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
-          {(['Canonical', 'Knowledge', 'Overlays & Runtime', 'Stewardship', 'Audit Trail', 'Import & AI Studio'] as const).map((sec) => {
+          {([
+            'Canonical',
+            'Knowledge',
+            'Overlays & Runtime',
+            'Stewardship',
+            'Audit Trail',
+            'Import & AI Studio',
+            ...(isAdmin ? (['Users & Roles'] as const) : []),
+          ] as const).map((sec) => {
             const isActive = activeSection === sec;
             return (
               <button
@@ -1113,6 +1131,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 }`}
               >
                 {sec === 'Import & AI Studio' && <Sparkles className={`w-3.5 h-3.5 ${isActive ? 'text-purple-600' : 'text-slate-400'}`} />}
+                {sec === 'Users & Roles' && <UserCheck className={`w-3.5 h-3.5 ${isActive ? 'text-indigo-600' : 'text-slate-400'}`} />}
                 <span>{sec}</span>
               </button>
             );
@@ -2418,6 +2437,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
             onShowToast={showToast}
           />
         </div>
+      )}
+
+      {/* SECTION 7: USERS & ROLES (ADMIN ONLY) */}
+      {isAdmin && activeSection === 'Users & Roles' && (
+        <UsersAndRolesPanel
+          currentUsername={currentUsername}
+          onPreviewRole={onPreviewRole || (async () => {})}
+          onPolicyUpdated={onPolicyUpdated || (async () => {})}
+        />
       )}
 
       {/* 3-WAY MERGE CONFLICT RESOLUTION WIZARD MODAL */}

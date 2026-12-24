@@ -1,4 +1,5 @@
 // Client-side AI Enrichment helper communicating with Semantra server-side AI engine
+import { authFetch } from './authClient';
 
 export interface FieldSuggestion {
   value: any;
@@ -40,7 +41,7 @@ export async function requestAIEnrichment(
       }
     } catch {}
 
-    const response = await fetch('/api/ai/enrich-metadata', {
+    const response = await authFetch('/api/ai/enrich-metadata', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'

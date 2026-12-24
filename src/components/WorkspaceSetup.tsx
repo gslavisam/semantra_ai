@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import * as XLSX from 'xlsx';
+import { authFetch } from '../utils/authClient';
 import { 
   FileSpreadsheet, 
   Upload, 
@@ -1858,7 +1859,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
         ? (parsedSourceSchema?.fields || [])
         : (parsedTargetSchema?.fields || []);
 
-      const response = await fetch('/api/ai/analyze-companion', {
+      const response = await authFetch('/api/ai/analyze-companion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -2010,7 +2011,7 @@ export const WorkspaceSetup: React.FC<WorkspaceSetupProps> = ({
       if (sourceCompanionFile || targetCompanionFile) {
         setIsAiEnhancingMappings(true);
         try {
-          const res = await fetch('/api/ai/enhance-mappings', {
+          const res = await authFetch('/api/ai/enhance-mappings', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
