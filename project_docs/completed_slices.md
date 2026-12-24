@@ -5,6 +5,46 @@ Ovaj dokument je strogo hronološki ledger isporučenih slice-ova i završenih t
 Za današnje stanje proizvoda koristi `current_state.md`.
 Za plan i backlog koristi `plan.md` i `epics.md`.
 
+## 2026-12-23
+
+### Unified Express / Vercel Serverless Backend Parity (`server/createApp.ts` + `api/mcp.ts` + `vercel.json`)
+
+Isporučeno:
+
+- Sve 23 backend rute (MCP Gateway, `/mcp` JSON-RPC 2.0, AI proxy za Gemini i Anthropic, PII masking, circuit breaker, knowledge mirror, `/api/health`) izdvojene u zajednički modul `server/createApp.ts` bez `vite` zavisnosti.
+- `server.ts` sveden na tanak AI Studio / lokalni launcher (Express + Vite middleware u dev modu, `dist/server.cjs` u produkciji).
+- Dodata jedna objedinjena Vercel serverless funkcija `api/mcp.ts` i `vercel.json` preusmeravanja (`?__path=...`) za `/mcp`, `/mcp/:path*`, `/api/mcp/:path*`, `/api/ai/:path*`, `/api/knowledge/:path*` i `/api/health`.
+- U `McpGatewayStudio.tsx` uveden `parseJsonSafe` helper tako da ne-JSON HTTP odgovori prikazuju jasan dijagnostički status umesto `Unexpected token`.
+- Verifikovano sa `esbuild` bundle-om (131.7 KB, zero `vite` leak), route smoke proverom svih grupa ruta, `npm run build` i `npm run lint`.
+
+### HITL Batch Validation, 720-Row Simulation & Destination Preview
+
+Isporučeno:
+
+- Napravljen `src/utils/batchValidator.ts` sa RFC 4180 CSV/JSON parserom, determinističkom validacijom do 5.000 redova, koncept-svesnom detekcijom ID/valuta/zemlja polja, generatorom uzoraka (12 i **720 redova**), `applyPreviewTransformation` helperom (`Prefix "C-"`, *Revenue Tiering*, uppercase/lowercase, ISO datum) i CSV izvozom (`Clean CSV`, `DLQ CSV`).
+- U `HumanInTheLoopExecutionConsole.tsx` ispravljena KPI matematika (`autoMatched + needsReview + blocked + quarantined === total`), dinamički *Contract Compliance* procenat, prag `≥ 85%` i schema-level `< 85%` advisory baner (umesto obeležavanja svakog reda).
+- Dodat namenski prikaz učitanog batch fajla sa preklopnicima **`Destination`**, **`Source → Dest`** i **`Source`**, filterom **`Clean`**, trakom aktivnog mapiranja (uz isticanje zamenjenih kolona poput `col_4 ← col_5`), isticanjem grešaka i upozorenja direktno po ćeliji, inline `Fix` akcijom i proširivim **Inspect** panelom po redu.
+
+### UI/UX v2.0 Polish, Warm Stone Theme & MCP Gateway Promotion
+
+Isporučeno:
+
+- **MCP Gateway** promovisan u Core Workbench navigaciju (`Sidebar.tsx`, topbar `MCP: /mcp` u `App.tsx`, zadržan tab *Connect AI Clients*).
+- **P0/P1 UI audit & cleanup**: čitljivi topbar nazivi (`TAB_LABELS`), verzija usklađena na `v2.0`, uklonjeni zatečeni placeholderi (`PORT: 3000`, `WF-13 Engine`, `Local DB`, raw markdown `**...**`), `Workflow Type` (*Tabular & Schemas* / *Contract Reverse Engineering*), usklađen prag auto-prihvatanja na `0.85`, sačuvani `originalScore` i `previousTargetField`, svetli headeri u `ContractReverseEngineeringView`, `WorkspaceOutput`, `WorkspaceBAReport` i segmentisani tabovi u `AdminView`.
+- **Warm Stone tema** (`src/index.css`): globalna paleta (`#ece8e0` canvas, `#f2efe8` topbar, `#f8f6f2` kartice, `#d5cfc4` okviri) uz čist beli reset za PDF `@media print`.
+
+### Documentation Restructuring (v2.0 Truth Alignment)
+
+Isporučeno:
+
+- Ažurirani `project_docs/*`, `docs/README.md`, `PROJECT_OVERVIEW.md` i `README.md`, i dodate tri nove v2.0 tehničke reference (`ARCHITECTURE_AND_DEPLOYMENT.md`, `API_AND_MCP_REFERENCE.md`, `HITL_BATCH_VALIDATION.md`).
+
+---
+
+# Legacy v1 Archive (Python / FastAPI / Streamlit Edition)
+
+Sledeći zapisi odnose se na raniju Python/FastAPI/Streamlit arhitekturu (maj–jun 2026) i čuvaju se samo radi istorijskog konteksta.
+
 ## 2026-06-02
 
 ### Human-in-the-Loop (HITL) Execution Console (WF-15) & Documentation Synchronization

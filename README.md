@@ -40,14 +40,10 @@ Built with **React 18**, **TypeScript**, **Vite**, and **Express (Node.js)**.
 - **Scoring Profile Evaluation**: Evaluates mapping accuracy against benchmark datasets across Strict, Balanced, and Semantic-heavy scoring profiles.
 - **Correction Impact Analysis**: Measures how analyst corrections and manual overrides improve downstream accuracy.
 
-### 6. Human-in-the-Loop (HITL) Execution Console & Safety Gate (WF-15)
-- **4-Stage Execution Pipeline**:
-  1. *Ingest & Dry-Run Simulation*: Simulates transformations in-memory with **zero target database mutations**.
-  2. *Staging & Exception Engine*: Auto-approves safe matches (≥ 90% confidence) while isolating unknown aliases, format ambiguities, and schema type violations.
-  3. *Human Review & Triage*:
-     - **"Apply to All Similar"**: Resolves repeated aliases (e.g. `supplier_vat_id` → `tax_identification_number`) across the entire batch with one click.
-     - **Dead-Letter Queue (DLQ / Quarantine)**: Quarantines unfixable records or enables inline value fixes, **unblocking the execution of remaining clean records**.
-  4. *Verified Commit & Sign-off*: Atomically commits clean records, applies a SHA-256 cryptographic batch seal, records Data Steward credentials (Name, Role, Rationale), and exports audit trails compliant with **SOC2, ISO 27001, and EU AI Act (Article 14 - Human Oversight)**.
+### 6. Human-in-the-Loop (HITL) Execution Console & Batch Validator
+- **Real & Simulated Multi-Row Testing**: Upload real `.csv`/`.json` source files (up to 5,000 rows), download a 12-row Sample CSV, or run **Simulate 720 Rows** locally in the browser (`src/utils/batchValidator.ts`).
+- **Destination Preview & Cell-Level Diagnostics**: Switch between **`Destination`**, **`Source → Dest`**, and **`Source`** views, inspect swapped columns (e.g. `col_4 ← col_5`), preview deterministic transformations (prefix, uppercase/lowercase, revenue tiering, ISO date), and spot errors/warnings directly on offending cells.
+- **Triage & Clean/DLQ Exports**: Fix values inline, quarantine unfixable rows to the Dead-Letter Queue (DLQ), inspect full row breakdowns, export **Clean CSV** / **DLQ CSV**, and sign off with consistent KPI math (`autoMatched + needsReview + blocked + quarantined === total`) and **`≥ 85%`** auto-accept threshold alignment.
 
 ### 7. Modern Architecture Studios & Data Mesh Tools
 - **Data Contracts (ODC) & GitOps CI/CD**: Authors Open Data Contract Standard (ODCS v3.0.1) contracts, runs automated linter & breaking-change detection, and triggers GitOps PR creation.
@@ -73,23 +69,24 @@ Built with **React 18**, **TypeScript**, **Vite**, and **Express (Node.js)**.
 └────────────────────────────┬─────────────────────────────┘
                              │  HTTP API / JSON-RPC 2.0 (/mcp)
 ┌────────────────────────────▼─────────────────────────────┐
-│                 Express Server (Node.js)                 │
-│  - Entry Point: server.ts (Port 3000)                    │
+│                 Shared Express 5 App                     │
+│  - server/createApp.ts (23 routes, zero Vite deps)       │
+│  - AI Studio / Local: server.ts (Port 3000 + Vite)       │
+│  - Vercel Serverless: api/mcp.ts + vercel.json rewrites  │
 │  - Multi-Provider AI Proxy (Gemini + Anthropic Claude)   │
 │  - Server-Side PII Masking & Circuit Breaker             │
 │  - Governed MCP Gateway (server/mcpGateway.ts, RBAC)     │
 │  - In-Memory Knowledge Sync (/api/knowledge/*)           │
-│  - Bundled Production CJS via esbuild                    │
 └──────────────────────────────────────────────────────────┘
 ```
 
-- **Frontend**: React 18, Vite, TypeScript, Tailwind CSS, `vite-plugin-pwa`, Lucide React, Motion.
-- **Backend / API**: Node.js, Express 5, `server.ts`, `server/mcpGateway.ts`, esbuild.
+- **Frontend**: React 18, Vite, TypeScript, Tailwind CSS (Warm Stone theme), `vite-plugin-pwa`, Lucide React, Motion.
+- **Backend / API**: Node.js, Express 5, `server/createApp.ts`, `server/mcpGateway.ts`, `server.ts` (AI Studio/local), `api/mcp.ts` + `vercel.json` (Vercel Serverless).
 - **Bounded AI (Server-Side Secrets Only)**:
   - **Google Gemini**: `gemini-4-hydrogen` via `GEMINI_API_KEY` (`@google/genai`).
-  - **Anthropic Claude**: configurable via `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` (Messages API v1 via native `fetch`).
+  - **Anthropic Claude**: configurable via `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL` (default `claude-sonnet-4-5`).
   - No API keys are entered in the UI, returned by `/api/health`, or stored in `localStorage`.
-- **MCP Gateway**: Streamable HTTP JSON-RPC 2.0 endpoint at `/mcp` plus `/api/mcp/*` session, overview, sync, audit, Eval (`8/8`), and live NL probe routes with server-enforced RBAC (`finance_manager`, `analyst`, `restricted_user`).
+- **MCP Gateway**: Promoted to Core Workbench; Streamable HTTP JSON-RPC 2.0 endpoint at `/mcp` plus `/api/mcp/*` session, overview, sync, audit, YAML export, Eval (`8/8`), and live compare/NL probe routes with server-enforced RBAC (`finance_manager`, `analyst`, `restricted_user`).
 
 ### Live Backend vs. Client-Side State
 - **Live Server-Backed**: AI proxy routes (`/api/ai/*`), server health & Secrets status (`GET /api/health`), live connection check (`POST /api/ai/test-connection`), PII masking & circuit breaker APIs, and Governed MCP Gateway (`/mcp`, `/api/mcp/*`).
@@ -114,7 +111,8 @@ Copy `.env.example` or configure variables in your hosting environment (**Settin
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
 ANTHROPIC_API_KEY=your_anthropic_api_key_here
-ANTHROPIC_MODEL=claude-haiku-5-5
+ANTHROPIC_MODEL=claude-sonnet-4-5
+SEMANTRA_MCP_SIGNING_SECRET=your_random_hex_secret_for_vercel
 ```
 
 ### Scripts
@@ -147,19 +145,28 @@ npm run typecheck  # Full strict TypeScript check (tsc --noEmit)
 │   │   ├── PWAInstallButton.tsx / HelpModal.tsx / Sidebar.tsx
 │   │   └── ...
 │   ├── hooks/usePWAInstall.ts                 # PWA install prompt hook
-│   ├── utils/aiEnrichmentService.ts           # Enrichment client forwarding active provider
+│   ├── utils/
+│   │   ├── aiEnrichmentService.ts             # Enrichment client forwarding active provider
+│   │   └── batchValidator.ts                  # CSV/JSON parser, transforms & row validator
 │   ├── types.ts                               # Core TypeScript interfaces
+│   ├── index.css                              # Warm Stone theme tokens & print resets
 │   └── App.tsx                                # Main shell & localStorage state
+├── api/
+│   └── mcp.ts                                 # Vercel serverless wrapper for createApiApp
 ├── server/
+│   ├── createApp.ts                           # Shared Express 5 app (23 routes, no Vite)
 │   └── mcpGateway.ts                          # MCP JSON-RPC tools, RBAC & Eval harness
-├── server.ts                                  # Express backend, AI proxy & /mcp routes
+├── server.ts                                  # AI Studio / local Express + Vite launcher
+├── vercel.json                                # Vercel build & API/MCP rewrites
+├── project_docs/                              # v2.0 current state, plan, epics & checklists
+├── docs/reference/                            # v2.0 architecture, API/MCP & HITL references
 ├── public/                                    # PWA icons & favicon
 ├── package.json                               # Scripts & dependencies
 ├── tsconfig.json                              # TypeScript config
 └── vite.config.ts                             # Vite + vite-plugin-pwa config
 ```
 
-> **Note:** Documentation files under `project_docs/` and `AGENTS.md` describe the earlier Python FastAPI + Streamlit + SQLite edition of Semantra. This README reflects the active **React 18 + Vite + Express + MCP** application.
+> **Documentation:** Start with [`project_docs/current_state.md`](project_docs/current_state.md), [`docs/reference/ARCHITECTURE_AND_DEPLOYMENT.md`](docs/reference/ARCHITECTURE_AND_DEPLOYMENT.md), [`docs/reference/API_AND_MCP_REFERENCE.md`](docs/reference/API_AND_MCP_REFERENCE.md), and [`docs/reference/HITL_BATCH_VALIDATION.md`](docs/reference/HITL_BATCH_VALIDATION.md). Earlier Python/FastAPI/Streamlit documents are preserved under *Legacy v1 Archive* sections.
 
 ---
 
