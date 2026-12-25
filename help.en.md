@@ -1,112 +1,128 @@
-# Semantra React Workbench User Guide (Help Guide)
+# Semantra v2.0 Workbench User Guide (Help Guide)
 
-This document provides a comprehensive operational guide for the **Semantra Enterprise Semantic Integration Workbench** web application built using **React 18 / TypeScript** and a Node.js Express backend.
+This guide covers the **Semantra v2.0 Enterprise Semantic Integration Workbench** — a **React 18 / TypeScript** web application powered by a unified Express backend shared between **AI Studio (`server.ts`)** and **Vercel (`api/mcp.ts` + `vercel.json`)**.
 
----
-
-## 🧭 Navigation & Core Modules
-
-Semantra provides six primary working surfaces accessible from the top navigation bar:
-
-1. **Workspace (Mapping & Profiling)**: Central workbench for ingesting source and target schemas, calculating deterministic multi-signal confidence scores, authoring transformation specs, and generating multi-target code (Python/Pandas, PySpark, dbt SQL, TypeScript).
-2. **Reverse Engineering (WF-13)**: A dedicated 7-step pipeline designed to deconstruct unknown JSON/XML payloads, discover implicit Foreign Keys and entity cardinalities, generate test assertions, and synthesize production-ready integration contracts.
-3. **Canonical Console (Vocabulary & Stewardship)**: Central repository for enterprise canonical concepts, domain glossaries, Git-like sandbox branching (`main`, `draft`), a visual **3-Way Merge Conflict Resolution Wizard**, and an immutable Stewardship Audit Trail.
-4. **Catalog (Integration Repository & Reuse)**: Discover, search, and reuse previously validated integration schemas and canonical models with automatic fit and reuse confidence calculations.
-5. **Benchmarks (Quality Calibration & Evaluation)**: Test mapping algorithms against standardized benchmark datasets, compare scoring profiles (Strict, Balanced, Semantic-Heavy), and evaluate the impact of analyst corrections.
-6. **System & Observability**: Monitor live system health, inspect server-side Gemini AI telemetry, toggle Circuit Breakers, and review automated PII redaction security rules.
+> **Documentation note:** Archived v1 Python/FastAPI/Streamlit documentation lives in `project_docs/archive_v1/` and `docs/archive_v1/` and does not describe v2.0.
 
 ---
 
-## 🛠️ Detailed Workflow Guide
+## 1. Overview & Quick Start
 
-### 1. Workspace: Data Mapping & Transformation Flow
+Semantra bridges heterogeneous data sources (SAP ERP, Workday, Salesforce, Oracle, and external CSV/JSON/Excel/DDL files) with canonical business models following a **deterministic-first, bounded AI second** operating model.
 
-1. **Schema Ingestion & Selection**:
-   - Ingest data via file upload (CSV, JSON, XML, Excel, DDL) or select from built-in enterprise industry fixtures (SAP IDoc, Workday, Salesforce, Stripe, EDI).
-   - Automated profiling evaluates data types, field null ratios, sample values, and unique constraints.
-2. **Deterministic Multi-Signal Scoring**:
-   - The engine computes a composite match confidence score based on:
-     - *Syntactic Distance* (Levenshtein, Jaro-Winkler)
-     - *Token Jaccard & N-Gram overlap*
-     - *Semantic Embedding Proximity*
-     - *Data Type Compatibility Matrix*
-     - *Structural Hierarchy & Synonym Dictionaries*
-3. **Review & Triage**:
-   - Field mappings are categorized into three operational tiers:
-     - `High Confidence (≥ 0.80)`: Safe, direct mappings ready for verification.
-     - `Needs Review (0.50 - 0.79)`: Requires analyst review with full multi-signal explanation breakdowns.
-     - `Unmapped Gap (< 0.50)`: Unmatched source/target fields requiring manual association or custom transformation logic.
-4. **Transformation Authoring & Starter Code**:
-   - Configure transformation design operations: Direct Map, String Concatenation, Currency/Unit Conversion, Date Normalization, and Conditional Logic.
-   - 1-Click code generation for:
-     - **Python (Pandas DataFrame)**
-     - **PySpark (Apache Spark DataFrame API)**
-     - **dbt SQL (Transformation Models)**
-     - **TypeScript / JavaScript Middleware**
-5. **Assertions & Quality Validation**:
-   - Define data quality invariants (`NOT_NULL`, `UNIQUE`, `REGEX_MATCH`, `NUMERIC_RANGE`).
-   - Execute interactive assertion evaluations directly within the browser workspace.
+**Left Sidebar Navigation (12 screens):**
+- **Core Workbench (6):** `Workspace`, `Catalog`, `Benchmarks`, `Governance`, `MCP Gateway`, `AI & System Settings`
+- **Architecture Studios (6):** `HITL Execution Console`, `Schema Drift Studio`, `Type Coercion Studio`, `Entity Resolution`, `Transactional Outbox`, `Multi-Protocol Studio`
 
 ---
 
-## 🔄 2. Contract Reverse Engineering (WF-13)
+## 2. Authentication, Roles & Access Control (Auth & RBAC)
 
-A structured 7-step engine that transforms unstructured raw payloads into formal integration contracts:
-
-- **Step 1 (Ingest & Health Audit)**: Structural validation, field completeness profiling, and anomaly detection.
-- **Step 2 (Payload Deconstruction)**: Flattening nested hierarchies, discovering leaf field types, and fuzzy canonical matching.
-- **Step 3 (Smart Graph & FK Relations)**: Auto-detection of cross-entity Foreign Keys and relationship cardinalities (`1:1`, `1:N`, `N:1`).
-- **Step 4 (Assertions Synchronization)**: Converting detected constraints into executable assertions and syncing with the test suite.
-- **Step 5 (Canonical Model Synthesis)**: Synthesizing clean, standard JSON Schema definitions with enriched business semantics.
-- **Step 6 (Refined Contract & Export)**: Exporting SQL DDL, Python/TS transformation middleware, and OpenAPI-compatible specs.
-- **Step 7 (Visual Architecture & BA Report)**: Generating visual interactive entity dependency graphs and exporting executive Business Analyst Architecture reports.
-
----
-
-## 🏛️ 3. Canonical Governance & 3-Way Merge
-
-- **Sandbox Branching**: Create isolated `draft` branches to propose modifications or additions to enterprise canonical models without affecting the production `main` glossary.
-- **3-Way Merge Resolution Wizard**: When merging branches, any conflicting definitions trigger an interactive visual wizard:
-  - *Keep Main*: Retain the production baseline definition.
-  - *Use Draft*: Accept changes proposed in the draft branch.
-  - *Custom Override*: Enter a refined custom definition.
-- **Cryptographic Audit Log**: Every approved merge receives a SHA-256 transaction hash and is permanently recorded in the immutable Stewardship Audit Trail.
+- **Sign-in:** Protected by server-side username/password login (`scrypt` password hashing + HMAC-signed session tokens). The app auth token stays strictly in browser memory and is sent via **`X-Semantra-Auth: Bearer <token>`**.
+- **Initial Admin Setup:** When no environment credentials are set, the first launch presents a one-time admin setup form (`POST /api/auth/setup`) that locks itself once claimed.
+- **4 Application Roles (Defaults):**
+  - `admin` — all 12 screens, `Governance → Users & Roles`, Circuit Breaker reset/trip, all MCP personas.
+  - `steward` — `Workspace`, `Catalog`, `Benchmarks`, `Governance` (without `Users & Roles`), `MCP Gateway`, `HITL Execution Console`, all MCP personas.
+  - `analyst` — `Workspace`, `Catalog`, `Benchmarks`, `MCP Gateway`, `HITL Execution Console`; MCP limited to `analyst` and `restricted_user`.
+  - `viewer` — read-only `Workspace`, `Catalog`, `MCP Gateway`; MCP limited to `restricted_user`.
+- **Visibility Control:** As `admin`, open **Governance → Users & Roles** to customize the role visibility matrix, allowed MCP personas, demo users, and 1-click **Preview as: Steward / Analyst / Viewer**.
+- **Account Persistence:** Users added in the UI live in server memory. For persistent accounts across restarts and Vercel cold starts, configure **`SEMANTRA_ADMIN_PASSWORD`** (optional `SEMANTRA_ADMIN_USERNAME`) and **`SEMANTRA_DEMO_USERS`** (JSON array) in Secrets / Vercel Environment Variables.
 
 ---
 
-## 🛡️ 4. Human-in-the-Loop (HITL) Execution Console (WF-15)
+## 3. Workspace Mapping Pipeline (Steps 1–6)
 
-The **HITL Execution Console** provides a deterministic operational air-gap between automated mapping engines and customer production databases/ERPs. It eliminates unverified mutations by enforcing human review only on isolated edge cases.
-
-### 4-Stage Execution Flow
-1. **Ingestion & Dry-Run Simulation**: Ingests production batches (e.g. 1,500+ records) and performs in-memory transformation simulations with **zero target database mutations**.
-2. **Staging & Exception Engine**: Automatically identifies safe mappings (≥ 90% confidence) and isolates warnings, unknown aliases, and schema violations.
-3. **Human Review & Resolution**:
-   - **Triage Focus**: Presents exclusively records requiring human attention.
-   - **Bulk Resolve ("Apply to All Similar")**: Authorizing a new alias (e.g., `supplier_vat_id` → `tax_identification_number`) applies resolution instantly to all identical instances across the batch.
-   - **Dead-Letter Queue (DLQ / Quarantine)**: Hard blockers (e.g., calendar formatting errors or negative revenues) can be edited inline or sent to quarantine, **unblocking execution of the remaining clean records**.
-4. **Verified Commit & Audit Sign-off**:
-   - Atomically commits verified records into target canonical stores.
-   - Generates an immutable SHA-256 batch hash and records Data Steward sign-off (name, governance role, rationale).
-   - Exports comprehensive compliance audit trails in `.JSON` conforming to **SOC2, ISO 27001, and EU AI Act (Article 14 - Human Oversight)** requirements.
-
-### Where to Access
-- **Workspace Pipeline Step 6**: Accessible directly after Step 5 (BA Report) as `6. HITL Execution`.
-- **Durable Output Quick Action**: Click `[ ⚡ HITL Batch Execution ]` in the `WorkspaceOutput` header toolbar.
-- **Sidebar Architecture Studios**: Select `HITL Execution Console` under the Architecture Studios menu.
+1. **Setup & Ingestion:** Choose a preset or upload external files (`CSV`, `JSON`, `XML`, `Excel`, `DDL`) plus optional companion metadata specifications. Includes **Reverse Engineering (WF-13)** mode for raw integration contracts.
+2. **Candidates Review:** Inspect deterministic multi-signal suggestions, overlaps, and confidence scores.
+3. **Decision Log:** Accept, reject, or override mappings with an audit trail.
+4. **Output Code & Tests:** Generate starter code (`PySpark`, `dbt SQL`, `Python/Pandas`, `TypeScript`) and test assertions.
+5. **BA Report:** Exportable Business Analyst executive summary.
+6. **HITL Execution:** Direct hand-off into the dry-run and exception gate console.
 
 ---
 
-## 🔒 5. Security, Privacy & Bounded AI Principles
+## 4. HITL Execution Console & Destination Preview (WF-15)
 
-- **Bounded AI Architecture**: Generative AI (Google Gemini 2.5) functions strictly in an advisory capacity (explanations, optimization tips, summary briefings). All core mapping scoring and transformation logic remain 100% deterministic and under analyst control.
-- **Client-Side PII Redaction**: Sensitive personal identification data (names, social security numbers, credit card numbers, auth tokens) are automatically detected and masked before any diagnostic payload is sent to AI endpoints.
-- **Circuit Breaker Protection**: In the event of API latency spikes or quota limits, the workbench automatically isolates external AI calls, falling back gracefully to pure local heuristic operations.
+Deterministic safety gate before any production write:
+1. **Ingest & Dry-Run:** Simulates batch execution in memory with zero target mutations.
+2. **Destination Preview:** Switch between **`Destination`**, **`Source → Dest`**, and **`Source`** views; preview applied transforms (prefix, tiering, ISO date, trim); inspect the active mapping strip (highlighting swapped columns), **`Clean`** filter, cell-level error/warning highlights, and expandable row **`Inspect`** breakdown.
+3. **Human Review & DLQ:** Inline value editing, **Apply to All Similar** for repeated aliases, and quarantine routing (**DLQ**) for hard blockers.
+4. **Verified Commit & Audit:** Digital sign-off and exportable compliance audit JSON.
 
 ---
 
-## 💡 Productivity Tips
+## 5. Governed MCP Gateway (`/mcp`)
 
-- Press the **Help (?)** button in the top navigation bar at any time to open the interactive documentation modal with scoring formulas, signal weights, and deep architectural specs.
-- All generated code snippets, reports, and transformation specifications can be copied to the clipboard with one click or exported as standalone files (`.json`, `.py`, `.sql`, `.ts`, `.md`).
-- Session states and draft mappings are persisted locally in browser memory for seamless work resumption.
+- **Protocol:** Streamable HTTP / JSON-RPC 2.0 at **`POST /mcp`** (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`).
+- **Separate Auth Header:** Uses **`Authorization: Bearer <smcp-session-token>`**, keeping external AI clients (Claude Desktop, Cursor, VS Code, Python, `curl`) independent from `X-Semantra-Auth`.
+- **Role-Bound MCP Personas:** `finance_manager`, `analyst`, and `restricted_user` — the server enforces allowed personas with HTTP `403`.
+- **Studio Capabilities:** Syncs approved mappings only, exports **`semantic_catalog.yaml`**, runs **Eval & Red-Team** suites, and compares **Gemini vs. Anthropic** tool routing.
+
+---
+
+## 6. Governance, Catalog & Users & Roles
+
+Governance includes **Canonical**, **Knowledge**, **Overlays & Runtime**, **Stewardship** (branches & 3-Way Merge), **Audit Trail**, **Import & AI Studio**, and (admin-only) **Users & Roles**.
+
+---
+
+## 7. Import & AI Enrichment Studio
+
+Bulk import canonical and knowledge entries with bounded AI enrichment for descriptions, aliases, data types, and PII/GDPR flags inside an interactive pre-commit review grid.
+
+---
+
+## 8. Benchmarks & Learning Curves
+
+Evaluate precision, recall, and F1 scores across benchmark datasets, compare scoring profiles, run Golden Master alignment audits, and inspect correction impact.
+
+---
+
+## 9. Bounded AI & Server API Reference
+
+All AI calls route through the backend (`GEMINI_API_KEY` and `ANTHROPIC_API_KEY` stay strictly in server Secrets) with **PII masking** and **Circuit Breaker** fallback to deterministic heuristics. Active providers: **Gemini 4 Hydrogen** and **Anthropic Claude**.
+
+Live routes (`server/createApp.ts`):
+- **Public:** `GET /api/health`, `GET /api/auth/status`, `POST /api/auth/setup`, `POST /api/auth/login`, `POST /api/auth/logout`
+- **Auth (`X-Semantra-Auth`):** `GET /api/auth/me`, `GET /api/auth/policy`, `POST /api/ai/copilot`, `POST /api/ai/analyze-companion`, `POST /api/ai/enhance-mappings`, `POST /api/ai/enrich-metadata`, `POST /api/ai/test-connection`, `POST /api/ai/pii-mask`, `GET /api/ai/circuit-breaker/status`, `GET /api/knowledge/*`, `POST /api/mcp/session|sync|eval/*`, `GET /api/mcp/overview|audit|export/yaml`
+- **Admin-only (`403` otherwise):** `PUT /api/auth/policy`, `GET|POST /api/auth/users`, `DELETE /api/auth/users/:username`, `POST /api/auth/preview-role`, `POST /api/ai/circuit-breaker/reset|trip`
+- **MCP (`Authorization: Bearer <smcp>`):** `GET|POST|DELETE /mcp`
+
+---
+
+## 10. Mapping Signals & Scoring Reference
+
+Normalized heuristic score (`0.00–1.00`) for ranking and review prioritization (full signal weights and profiles are documented inside the in-app **Help (?)** modal).
+
+---
+
+## 11. Canonical, Knowledge & Overlay Model
+
+Authority hierarchy: **Canonical Glossary** (highest authority) → **Knowledge Runtime** → **Overlays** (non-destructive corrections pending stewardship promotion).
+
+---
+
+## 12. Architecture Studios (P0–P2 Labs)
+
+Interactive engineering labs for **Schema Drift Studio**, **Type Coercion Studio**, **Entity Resolution**, **Transactional Outbox**, and **Multi-Protocol Studio** (`GraphQL AST ⇄ gRPC FieldMask`).
+
+---
+
+## 13. Security Blueprints & Data Contracts (ODC / GitOps)
+
+Clearly separates **live server-enforced controls** (Auth/RBAC, MCP Bearer HMAC, PII masking, Circuit Breaker) from **reference architecture blueprints** (mTLS/ABAC/HSM pipeline and Open Data Contracts / GitOps).
+
+---
+
+## 14. Supported Workflows Index (WF-01 – WF-15)
+
+See the interactive **Help (?)** modal inside the app for the complete `WF-01`–`WF-15` table mapped to left-sidebar locations.
+
+---
+
+## 15. Deployment (AI Studio & Vercel) & v1 Archive
+
+- **AI Studio / local:** `server.ts` mounts `createApiApp()` from `server/createApp.ts` with Vite middleware on port `3000`.
+- **Vercel:** `api/mcp.ts` reuses `createApiApp()`, and `vercel.json` rewrites `/mcp`, `/api/auth/*`, `/api/mcp/*`, `/api/ai/*`, `/api/knowledge/*`, and `/api/health`.
+- **Database persistence:** A local SQLite file does **not** persist on Vercel (read-only / ephemeral `/tmp`). For durable storage across both environments, use **Turso (libSQL)**, **PostgreSQL (Neon/Supabase/Cloud SQL)**, or **Firebase Firestore**.
+- **Legacy v1:** Historical Python/FastAPI/Streamlit documentation is archived under `project_docs/archive_v1/` and `docs/archive_v1/`.

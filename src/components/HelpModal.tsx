@@ -48,26 +48,28 @@ interface HelpModalProps {
 }
 
 export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
-  const [activeSection, setActiveSection] = useState<string>('signals_scoring');
+  const [activeSection, setActiveSection] = useState<string>('overview');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   if (!isOpen) return null;
 
   const helpSections = [
-    { id: 'signals_scoring', title: '1. Mapping Signals & Scoring Reference', icon: Calculator, badge: 'Core Theory' },
-    { id: 'mental_model', title: '2. Canonical, Knowledge & Overlay Model', icon: GitBranch, badge: 'Core Theory' },
-    { id: 'overview', title: '3. Overview & Architecture', icon: BookOpen },
-    { id: 'pipeline', title: '4. Workspace Mapping Pipeline', icon: Layers, badge: 'Closed-Loop (M1 ⇄ M2)' },
-    { id: 'bounded_ai', title: '5. Bounded AI Gate & Rules', icon: Sparkles, badge: 'AI Surfaces (1-15)' },
-    { id: 'governance', title: '6. Governance & Canonical Catalog', icon: ShieldCheck },
-    { id: 'benchmarks', title: '7. Benchmarks & Learning Curves', icon: TrendingUp },
-    { id: 'standalone_web', title: '8. Web Workbench vs Python CLI', icon: Terminal },
-    { id: 'workflows', title: '9. Supported Workflows & Navigation (WF-01–14)', icon: GitPullRequest, badge: 'WF-01–14' },
-    { id: 'mtls_hsm_security', title: '10. Zero-Trust Security Triad (mTLS + ABAC + HSM)', icon: Fingerprint, badge: 'Zero-Trust Sec' },
-    { id: 'architecture_studios', title: '11. Architecture Studios (P0–P2 Labs)', icon: Sparkles, badge: 'P0–P2 Studios' },
-    { id: 'data_contracts_gitops', title: '12. Data Contracts (ODC) & GitOps CI/CD', icon: FileCheck2, badge: 'Data Mesh & GitOps' },
-    { id: 'import_enrichment_studio', title: '13. Import & AI Enrichment Studio', icon: Sparkles, badge: 'Ingestion & Grid' },
-    { id: 'hitl_execution_console', title: '14. HITL Execution Console & Safety Gate (WF-15)', icon: ShieldCheck, badge: 'Dry-Run & Commit' }
+    { id: 'overview', title: '1. Overview & Quick Start', icon: BookOpen, badge: 'Start Here' },
+    { id: 'auth_rbac', title: '2. Auth, Roles & Access Control', icon: Lock, badge: 'RBAC' },
+    { id: 'pipeline', title: '3. Workspace Mapping Pipeline', icon: Layers, badge: 'Steps 1–6' },
+    { id: 'hitl_execution_console', title: '4. HITL Console & Dest Preview', icon: ShieldCheck, badge: 'WF-15' },
+    { id: 'mcp_gateway', title: '5. Governed MCP Gateway (/mcp)', icon: Terminal, badge: 'JSON-RPC' },
+    { id: 'governance', title: '6. Governance, Catalog & Roles', icon: ShieldCheck },
+    { id: 'import_enrichment_studio', title: '7. Import & AI Enrichment Studio', icon: Sparkles, badge: 'Ingestion' },
+    { id: 'benchmarks', title: '8. Benchmarks & Learning Curves', icon: TrendingUp },
+    { id: 'bounded_ai', title: '9. Bounded AI Gate & Rules', icon: Sparkles, badge: 'Live Proxy' },
+    { id: 'signals_scoring', title: '10. Mapping Signals & Scoring', icon: Calculator, badge: 'Reference' },
+    { id: 'mental_model', title: '11. Canonical, Knowledge & Overlays', icon: GitBranch, badge: 'Data Model' },
+    { id: 'architecture_studios', title: '12. Architecture Studios (P0–P2)', icon: Sparkles, badge: 'Labs' },
+    { id: 'mtls_hsm_security', title: '13. Security Blueprints (mTLS/HSM)', icon: Fingerprint, badge: 'Blueprint' },
+    { id: 'data_contracts_gitops', title: '14. Data Contracts & GitOps (ODC)', icon: FileCheck2, badge: 'ODC' },
+    { id: 'workflows', title: '15. Workflows Index (WF-01–15)', icon: GitPullRequest, badge: 'Index' },
+    { id: 'standalone_web', title: '16. Deployment & v1 Archive', icon: Server, badge: 'Vercel' }
   ];
 
   const filteredSections = helpSections.filter(sec => 
@@ -89,9 +91,9 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-white font-sans tracking-tight">Semantra Documentation & Reference Console</h2>
-                <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-slate-800 text-emerald-400 border border-slate-700 rounded">v1.3 Enterprise &amp; Pilot Spec</span>
+                <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-slate-800 text-emerald-400 border border-slate-700 rounded">v2.0 Enterprise Workbench</span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">Deterministic-first semantic integration workbench with bounded AI validation</p>
+              <p className="text-xs text-slate-400 mt-0.5">Deterministic-first semantic integration workbench with RBAC, HITL Destination Preview &amp; Governed MCP</p>
             </div>
           </div>
 
@@ -109,7 +111,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
           <Search className="w-4 h-4 text-slate-400 shrink-0" />
           <input
             type="text"
-            placeholder="Search documentation (e.g. 'signals', 'scoring profile', 'canonical lock', 'llm gate', 'weights')..."
+            placeholder="Search docs (e.g. 'auth', 'rbac', 'mcp', 'hitl', 'vercel', 'signals', 'canonical')..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="bg-transparent border-none text-xs text-slate-200 placeholder-slate-500 focus:outline-none w-full font-sans"
@@ -175,10 +177,10 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <Calculator className="w-5 h-5 text-emerald-400" />
-                      Mapping Signals and Scoring Reference
+                      10. Mapping Signals and Scoring Reference
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
-                      src/components/WorkspaceSetup.tsx • server.ts
+                      src/components/WorkspaceSetup.tsx • server/createApp.ts
                     </span>
                   </div>
                   <p className="text-slate-400 text-xs mt-1">
@@ -555,7 +557,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <GitBranch className="w-5 h-5 text-emerald-400" />
-                      Canonical, Knowledge, Overlay & Runtime Mental Model
+                      11. Canonical, Knowledge, Overlay & Runtime Mental Model
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
                       src/components/AdminView.tsx • server/mcpGateway.ts
@@ -797,19 +799,20 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <BookOpen className="w-5 h-5 text-emerald-400" />
-                      3. Semantra Architecture & Core Overview
+                      1. Semantra v2.0 Overview &amp; Quick Start
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
-                      server.ts • server/mcpGateway.ts
+                      server/createApp.ts • api/mcp.ts
                     </span>
                   </div>
-                  <p className="text-slate-400 text-xs mt-1">Authoritative architectural guide for Semantra Pilot-Ready Semantic Integration Workbench.</p>
+                  <p className="text-slate-400 text-xs mt-1">Authoritative guide to Semantra v2.0 — shared Express backend for AI Studio and Vercel, with role-based access and Governed MCP.</p>
                 </div>
 
                 <div className="p-4 bg-slate-950/80 border border-slate-800 rounded-xl space-y-2">
-                  <h4 className="text-xs font-bold text-emerald-300 uppercase font-mono tracking-wider">Core Enterprise Purpose</h4>
+                  <h4 className="text-xs font-bold text-emerald-300 uppercase font-mono tracking-wider">Left Sidebar Navigation (12 Screens)</h4>
                   <p className="text-slate-300 text-xs leading-relaxed">
-                    Semantra bridges raw heterogeneous source datasets (SAP ERP, Oracle EBS, Salesforce CRM, legacy CSVs) with normalized enterprise canonical business models. It eliminates manual mapping drudgery through a multi-signal scoring engine while maintaining strict governance, complete auditability, and bounded AI safety.
+                    <strong>Core Workbench (6):</strong> <code className="font-mono text-emerald-300">Workspace</code>, <code className="font-mono text-emerald-300">Catalog</code>, <code className="font-mono text-emerald-300">Benchmarks</code>, <code className="font-mono text-emerald-300">Governance</code>, <code className="font-mono text-emerald-300">MCP Gateway</code>, <code className="font-mono text-emerald-300">AI &amp; System Settings</code>.<br />
+                    <strong>Architecture Studios (6):</strong> <code className="font-mono text-indigo-300">HITL Execution Console</code>, <code className="font-mono text-indigo-300">Schema Drift Studio</code>, <code className="font-mono text-indigo-300">Type Coercion Studio</code>, <code className="font-mono text-indigo-300">Entity Resolution</code>, <code className="font-mono text-indigo-300">Transactional Outbox</code>, <code className="font-mono text-indigo-300">Multi-Protocol Studio</code>.
                   </p>
                 </div>
 
@@ -828,30 +831,30 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
                     <h5 className="font-bold text-slate-100 text-xs flex items-center gap-2 font-mono">
                       <Sparkles className="w-4 h-4 text-indigo-400" />
-                      Bounded & Inspectable AI
+                      Bounded &amp; Inspectable AI
                     </h5>
                     <p className="text-slate-400 text-[11px] leading-relaxed">
-                      LLMs operate within strict execution gates (0.30–0.75 confidence band) and receive closed candidate choices. AI never invents unlisted target fields or modifies database schemas autonomously.
+                      Gemini 4 Hydrogen and Anthropic Claude operate strictly through server-side proxies with PII masking, circuit-breaker fallback, and closed candidate prompts.
                     </p>
                   </div>
 
                   <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
                     <h5 className="font-bold text-slate-100 text-xs flex items-center gap-2 font-mono">
                       <ShieldCheck className="w-4 h-4 text-cyan-400" />
-                      Backend Contract Governance
+                      Server-Enforced RBAC &amp; MCP
                     </h5>
                     <p className="text-slate-400 text-[11px] leading-relaxed">
-                      MCP access controls and AI proxy checks are enforced server-side in Express (<code className="text-cyan-300 font-mono text-[10px]">server.ts</code> &amp; <code className="text-cyan-300 font-mono text-[10px]">server/mcpGateway.ts</code>), keeping API keys strictly in server Secrets.
+                      App login (<code className="text-cyan-300 font-mono text-[10px]">X-Semantra-Auth</code>) and MCP sessions (<code className="text-cyan-300 font-mono text-[10px]">Authorization: Bearer</code>) are enforced in <code className="text-cyan-300 font-mono text-[10px]">server/createApp.ts</code>, <code className="text-cyan-300 font-mono text-[10px]">server/auth.ts</code>, and <code className="text-cyan-300 font-mono text-[10px]">server/mcpGateway.ts</code>.
                     </p>
                   </div>
 
                   <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
                     <h5 className="font-bold text-slate-100 text-xs flex items-center gap-2 font-mono">
                       <GitBranch className="w-4 h-4 text-purple-400" />
-                      Overlay-First Persistence
+                      Overlay-First Governance
                     </h5>
                     <p className="text-slate-400 text-[11px] leading-relaxed">
-                      Analyst corrections enter as non-destructive overlays before undergoing stewardship review and promotion to the durable canonical baseline, preventing master data pollution.
+                      Analyst corrections enter as non-destructive overlays before undergoing stewardship review and promotion to the canonical baseline.
                     </p>
                   </div>
                 </div>
@@ -860,29 +863,144 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                 <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
                   <h4 className="text-xs font-bold text-slate-100 uppercase tracking-wider font-mono flex items-center gap-2">
                     <Terminal className="w-4 h-4 text-emerald-400" />
-                    Active Backend &amp; UI Modules (React + Express + MCP)
+                    Active Backend &amp; Deployment Modules (AI Studio + Vercel)
                   </h4>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs font-mono">
                     <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
-                      <span className="text-emerald-400 font-bold block">server.ts</span>
-                      <span className="text-[10px] text-slate-400 font-sans">Express 5 server, Gemini 4 Hydrogen &amp; Anthropic Claude proxy, PII masking, circuit breaker, and /api/knowledge/* endpoints.</span>
+                      <span className="text-emerald-400 font-bold block">server/createApp.ts</span>
+                      <span className="text-[10px] text-slate-400 font-sans">Shared Express API (auth, AI proxy, PII masking, circuit breaker, knowledge mirror, MCP routes, /api/health).</span>
                     </div>
 
                     <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
-                      <span className="text-cyan-400 font-bold block">server/mcpGateway.ts</span>
-                      <span className="text-[10px] text-slate-400 font-sans">Streamable HTTP JSON-RPC 2.0 MCP server (/mcp), RBAC personas, row/column masking, audit log, and Eval harness.</span>
+                      <span className="text-cyan-400 font-bold block">server.ts &amp; api/mcp.ts</span>
+                      <span className="text-[10px] text-slate-400 font-sans">Thin entry points for AI Studio/local Vite server and Vercel serverless deployment via vercel.json rewrites.</span>
                     </div>
 
                     <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
-                      <span className="text-indigo-400 font-bold block">src/components/WorkspaceSetup.tsx</span>
-                      <span className="text-[10px] text-slate-400 font-sans">Multi-format schema ingestion, companion metadata profiling, and multi-signal deterministic scoring engine.</span>
+                      <span className="text-indigo-400 font-bold block">server/auth.ts &amp; server/mcpGateway.ts</span>
+                      <span className="text-[10px] text-slate-400 font-sans">scrypt auth, HMAC session tokens, 4 app roles, role visibility matrix, and Streamable HTTP JSON-RPC 2.0 /mcp gateway.</span>
                     </div>
 
                     <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
-                      <span className="text-purple-400 font-bold block">Browser localStorage + In-Memory Server</span>
-                      <span className="text-[10px] text-slate-400 font-sans">Workspace/Governance state persists in localStorage; MCP audit &amp; synced concepts run in memory (persistent DB planned next).</span>
+                      <span className="text-purple-400 font-bold block">localStorage + In-Memory Server</span>
+                      <span className="text-[10px] text-slate-400 font-sans">Workspace state persists in localStorage; runtime users/audit live in server memory (use env vars or hosted DB for persistence on Vercel).</span>
                     </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* NEW SECTION 2: AUTHENTICATION, ROLES & ACCESS CONTROL */}
+            {activeSection === 'auth_rbac' && (
+              <div className="space-y-6">
+                <div className="border-b border-slate-800 pb-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                      <Lock className="w-5 h-5 text-emerald-400" />
+                      2. Authentication, Roles &amp; Access Control (RBAC)
+                    </h3>
+                    <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
+                      server/auth.ts • Governance → Users &amp; Roles
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mt-1">
+                    Server-enforced username/password sign-in, 4 application roles, customizable screen visibility, and role-bound MCP personas.
+                  </p>
+                </div>
+
+                <div className="overflow-x-auto border border-slate-800 rounded-xl bg-slate-950/60">
+                  <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                      <tr className="bg-slate-900 border-b border-slate-800 text-slate-400 font-mono text-[10px] uppercase">
+                        <th className="p-2.5">App Role</th>
+                        <th className="p-2.5">Default Visible Screens</th>
+                        <th className="p-2.5">Allowed MCP Personas</th>
+                        <th className="p-2.5">Special Rights</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60">
+                      <tr>
+                        <td className="p-2.5 font-mono font-bold text-emerald-400">admin</td>
+                        <td className="p-2.5 text-slate-300">All 12 screens (Core + Studios)</td>
+                        <td className="p-2.5 font-mono text-emerald-300">finance_manager, analyst, restricted_user</td>
+                        <td className="p-2.5 text-slate-300">Users &amp; Roles, Policy Matrix, Role Preview, Circuit Breaker reset/trip</td>
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-mono font-bold text-cyan-400">steward</td>
+                        <td className="p-2.5 text-slate-300">Workspace, Catalog, Benchmarks, Governance, MCP, HITL</td>
+                        <td className="p-2.5 font-mono text-cyan-300">finance_manager, analyst, restricted_user</td>
+                        <td className="p-2.5 text-slate-300">No Users &amp; Roles tab, no AI &amp; System Settings</td>
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-mono font-bold text-indigo-400">analyst</td>
+                        <td className="p-2.5 text-slate-300">Workspace, Catalog, Benchmarks, MCP, HITL</td>
+                        <td className="p-2.5 font-mono text-amber-300">analyst, restricted_user (403 on finance_manager)</td>
+                        <td className="p-2.5 text-slate-300">Standard mapping &amp; review actions</td>
+                      </tr>
+                      <tr>
+                        <td className="p-2.5 font-mono font-bold text-slate-400">viewer</td>
+                        <td className="p-2.5 text-slate-300">Workspace, Catalog, MCP Gateway</td>
+                        <td className="p-2.5 font-mono text-rose-300">restricted_user only (403 on others)</td>
+                        <td className="p-2.5 text-slate-300">Read-Only badge in top bar</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                    <h4 className="font-mono font-bold text-emerald-300 uppercase text-[11px]">Dual-Header Security Design</h4>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      App authentication uses <code className="font-mono text-emerald-300">X-Semantra-Auth: Bearer &lt;token&gt;</code> stored strictly in React memory (never <code className="font-mono">localStorage</code>). External MCP clients keep using <code className="font-mono text-cyan-300">Authorization: Bearer &lt;smcp-token&gt;</code> with zero collision. Passwords are hashed via <code className="font-mono">scrypt</code> + random salt and checked with <code className="font-mono">timingSafeEqual</code>.
+                    </p>
+                  </div>
+                  <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                    <h4 className="font-mono font-bold text-amber-300 uppercase text-[11px]">Persistent Accounts (Secrets / Env Vars)</h4>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      If no env credentials are set, the first visit shows a one-time Admin Setup form that locks once claimed. Users added in <strong>Governance → Users &amp; Roles</strong> live in server memory. For permanent accounts on AI Studio &amp; Vercel, define <code className="font-mono text-amber-300">SEMANTRA_ADMIN_PASSWORD</code> (min 8 chars) and <code className="font-mono text-amber-300">SEMANTRA_DEMO_USERS</code> (JSON array).
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* NEW SECTION 5: GOVERNED MCP GATEWAY */}
+            {activeSection === 'mcp_gateway' && (
+              <div className="space-y-6">
+                <div className="border-b border-slate-800 pb-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                      <Terminal className="w-5 h-5 text-cyan-400" />
+                      5. Governed MCP Gateway (/mcp)
+                    </h3>
+                    <span className="px-2 py-0.5 text-[10px] font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 rounded">
+                      Streamable HTTP • JSON-RPC 2.0
+                    </span>
+                  </div>
+                  <p className="text-slate-400 text-xs mt-1">
+                    Exposes only approved Semantra mappings and governed ERP/EPM KPIs to external AI clients with server-verified RBAC and row/column masking.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                    <h4 className="font-mono font-bold text-cyan-300 text-[11px] uppercase">Supported JSON-RPC Methods</h4>
+                    <ul className="space-y-1 text-[11px] text-slate-300 font-mono">
+                      <li>• initialize / ping / notifications/initialized</li>
+                      <li>• tools/list (filtered by verified MCP persona)</li>
+                      <li>• tools/call (ignores spoofed role / raw SQL args)</li>
+                      <li>• resources/list &amp; resources/read</li>
+                    </ul>
+                  </div>
+                  <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                    <h4 className="font-mono font-bold text-emerald-300 text-[11px] uppercase">Studio Capabilities</h4>
+                    <ul className="space-y-1 text-[11px] text-slate-300">
+                      <li>• <strong>Sync Approved Only:</strong> excludes unapproved workspace drafts.</li>
+                      <li>• <strong>YAML Export:</strong> download or preview <code className="font-mono text-emerald-300">semantic_catalog.yaml</code>.</li>
+                      <li>• <strong>Eval &amp; Red-Team:</strong> deterministic RBAC &amp; prompt-spoof checks.</li>
+                      <li>• <strong>Compare Eval:</strong> live Gemini vs. Anthropic tool-routing benchmark.</li>
+                    </ul>
                   </div>
                 </div>
               </div>
@@ -895,7 +1013,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <Layers className="w-5 h-5 text-emerald-400" />
-                      4. Workspace Mapping Pipeline & Integration Modes
+                      3. Workspace Mapping Pipeline & Integration Modes
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
                       End-to-End Workflow
@@ -1209,7 +1327,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <Sparkles className="w-5 h-5 text-indigo-400" />
-                      5. Bounded AI Gate, Surfaces & Execution Use Cases
+                      9. Bounded AI Gate, Surfaces & Execution Use Cases
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-indigo-500/10 text-indigo-400 border border-indigo-500/30 rounded">
                       server.ts (/api/ai/*)
@@ -1751,7 +1869,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <ShieldCheck className="w-5 h-5 text-emerald-400" />
-                      6. Governance, Canonical Glossary & Knowledge Runtime
+                      6. Governance, Canonical Glossary, Knowledge &amp; Users/Roles
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
                       src/components/AdminView.tsx • server.ts
@@ -1971,7 +2089,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <TrendingUp className="w-5 h-5 text-emerald-400" />
-                      7. Benchmarks, Ground-Truth Backtesting &amp; Golden Master Audit
+                      8. Benchmarks, Ground-Truth Backtesting &amp; Golden Master Audit
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded font-bold">
                       Automated Evaluation Suite
@@ -2142,99 +2260,69 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                 <div className="border-b border-slate-800 pb-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                      <Terminal className="w-5 h-5 text-emerald-400" />
-                      8. Full-Stack TypeScript &amp; Node.js Architecture
+                      <Server className="w-5 h-5 text-emerald-400" />
+                      16. Deployment (AI Studio &amp; Vercel) &amp; v1 Archive
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
-                      Native Stack
+                      Unified Backend
                     </span>
                   </div>
-                  <p className="text-slate-400 text-xs mt-1">High-performance full-stack web application powered by React 18, Vite, Express (Node.js), and Google Gemini AI.</p>
+                  <p className="text-slate-400 text-xs mt-1">Single Express 5 backend shared between AI Studio (server.ts) and Vercel serverless (api/mcp.ts + vercel.json).</p>
                 </div>
 
                 <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
-                  <h4 className="font-bold text-emerald-300 text-xs uppercase tracking-wider font-mono">Unified Runtime Architecture</h4>
-                  
+                  <h4 className="font-bold text-emerald-300 text-xs uppercase tracking-wider font-mono">AI Studio &amp; Vercel Parity</h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                     <div className="p-3.5 bg-slate-900 rounded-xl border border-slate-800 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-white text-xs block font-mono">🌐 Frontend Client (React 18 + Vite)</span>
-                        <span className="px-1.5 py-0.5 text-[9px] bg-emerald-500/20 text-emerald-300 rounded font-mono">Client Tier</span>
-                      </div>
+                      <span className="font-bold text-white text-xs block font-mono">AI Studio / Local (server.ts)</span>
                       <p className="text-slate-300 text-[11px] leading-relaxed">
-                        Responsive single-page application built with React 18, Tailwind CSS, Lucide icons, and Motion animations. Executes deterministic multi-signal scoring, 3-way conflict resolution, and schema transformations in real-time.
+                        Calls <code className="text-emerald-300 font-mono">createApiApp()</code> from <code className="text-emerald-300 font-mono">server/createApp.ts</code> and mounts Vite dev middleware on port 3000.
                       </p>
                     </div>
-
                     <div className="p-3.5 bg-slate-900 rounded-xl border border-slate-800 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-white text-xs block font-mono">⚡ Backend Server (Express / Node.js)</span>
-                        <span className="px-1.5 py-0.5 text-[9px] bg-cyan-500/20 text-cyan-300 rounded font-mono">Server Tier</span>
-                      </div>
+                      <span className="font-bold text-white text-xs block font-mono">Vercel Serverless (api/mcp.ts)</span>
                       <p className="text-slate-300 text-[11px] leading-relaxed">
-                        Express server (<code className="text-cyan-300 font-mono">server.ts</code>) orchestrates secure server-side Gemini 2.5 API requests, provides health telemetry endpoints, and manages full-stack bundle delivery.
+                        Reuses the exact same <code className="text-cyan-300 font-mono">createApiApp()</code> with zero Vite dependency. <code className="text-cyan-300 font-mono">vercel.json</code> rewrites <code className="font-mono">/mcp</code>, <code className="font-mono">/api/auth/*</code>, <code className="font-mono">/api/mcp/*</code>, <code className="font-mono">/api/ai/*</code>, <code className="font-mono">/api/knowledge/*</code>, and <code className="font-mono">/api/health</code>.
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Server Endpoints Catalog */}
+                {/* Live Server Endpoints Catalog */}
                 <div className="p-4 bg-slate-950 border border-cyan-900/40 rounded-xl space-y-3 text-xs">
                   <div className="flex items-center justify-between">
                     <h4 className="font-bold text-cyan-300 uppercase tracking-wider font-mono text-xs flex items-center gap-1.5">
                       <Terminal className="w-4 h-4 text-cyan-400" />
-                      Express Server API Catalog &amp; Security Proxy Layer
+                      Live Express API Endpoints (server/createApp.ts)
                     </h4>
                     <span className="text-[10px] font-mono bg-cyan-500/20 text-cyan-300 px-2 py-0.5 rounded border border-cyan-500/30">
-                      Zero Client API Key Leakage
+                      Gemini 4 Hydrogen &amp; Anthropic Claude
                     </span>
                   </div>
-                  <p className="text-slate-300 text-[11px] leading-relaxed">
-                    All LLM queries and enterprise cryptographic handshakes route through dedicated server-side endpoints on port 3000. Client code never receives direct Gemini or secret keys:
-                  </p>
-
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-mono">
                     <div className="p-2 bg-slate-900 border border-slate-800 rounded">
-                      <span className="text-emerald-400 font-bold block">POST /api/ai/enhance-mappings</span>
-                      <span className="text-slate-400 text-[10px] font-sans">Bounded AI scoring enhancement with strict candidate filters &amp; Hungarian arbitration.</span>
+                      <span className="text-emerald-400 font-bold block">/api/auth/*</span>
+                      <span className="text-slate-400 text-[10px] font-sans">status, setup, login, logout (public); me, policy (auth); users, policy PUT, preview-role (admin-only).</span>
                     </div>
                     <div className="p-2 bg-slate-900 border border-slate-800 rounded">
-                      <span className="text-cyan-400 font-bold block">POST /api/ai/analyze-companion</span>
-                      <span className="text-slate-400 text-[10px] font-sans">Companion dictionary metadata extraction from raw DDL/CSV/spec sheets.</span>
+                      <span className="text-cyan-400 font-bold block">/mcp &amp; /api/mcp/*</span>
+                      <span className="text-slate-400 text-[10px] font-sans">JSON-RPC 2.0 /mcp (Bearer smcp), session (RBAC-checked), overview, sync, audit, export/yaml, eval/run|nl-probe|compare.</span>
                     </div>
                     <div className="p-2 bg-slate-900 border border-slate-800 rounded">
-                      <span className="text-purple-400 font-bold block">POST /api/ai/synthesize-code</span>
-                      <span className="text-slate-400 text-[10px] font-sans">Governed PySpark/Pandas/dbt script generation matching target grain.</span>
+                      <span className="text-indigo-400 font-bold block">/api/ai/*</span>
+                      <span className="text-slate-400 text-[10px] font-sans">analyze-companion, enhance-mappings, enrich-metadata, copilot, pii-mask, test-connection, circuit-breaker/*.</span>
                     </div>
                     <div className="p-2 bg-slate-900 border border-slate-800 rounded">
-                      <span className="text-amber-400 font-bold block">POST /api/zero-trust/process-record</span>
-                      <span className="text-slate-400 text-[10px] font-sans">Zero-Trust pipeline: mTLS auth ➔ ABAC field masking ➔ Hardware HSM digital signature.</span>
+                      <span className="text-purple-400 font-bold block">/api/health &amp; /api/knowledge/*</span>
+                      <span className="text-slate-400 text-[10px] font-sans">Health/provider availability booleans (public) and in-memory canonical/knowledge mirror (auth required).</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2 font-mono text-xs">
-                  <h4 className="font-bold text-slate-200 text-xs uppercase font-sans font-semibold">Production &amp; Development Execution</h4>
-                  <div className="p-3 bg-slate-900 border border-slate-800 rounded-lg space-y-2">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">Development Server:</span>
-                      <code className="text-emerald-400 font-bold">npm run dev (Port 3000)</code>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">Production Compilation:</span>
-                      <code className="text-cyan-400 font-bold">npm run build</code>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">Production Server Start:</span>
-                      <code className="text-purple-400 font-bold">node dist/server.cjs</code>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-3.5 bg-emerald-950/30 border border-emerald-900/50 rounded-xl flex items-center gap-3">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                  <p className="text-emerald-200 text-[11px]">
-                    Semantra Enterprise Workbench runs as a unified, zero-dependency Node.js and React container with complete deterministic scoring algorithms, LLM gates, stewardship ledger, and contract engineering engines.
+                <div className="p-4 bg-amber-950/30 border border-amber-900/60 rounded-xl space-y-1.5 text-[11px] text-amber-200">
+                  <strong className="font-mono uppercase text-[10px] text-amber-300 block">Persistence &amp; Legacy v1 Archive</strong>
+                  <p className="leading-relaxed">
+                    Local SQLite files do <strong>not</strong> persist across Vercel serverless cold starts. Use <code className="font-mono">SEMANTRA_ADMIN_PASSWORD</code> / <code className="font-mono">SEMANTRA_DEMO_USERS</code> for permanent demo logins, or attach <strong>Turso (libSQL)</strong>, <strong>PostgreSQL</strong>, or <strong>Firebase Firestore</strong> for DB-backed persistence. Legacy Python/FastAPI/Streamlit docs are archived in <code className="font-mono">project_docs/archive_v1/</code> and <code className="font-mono">docs/archive_v1/</code>.
                   </p>
                 </div>
               </div>
@@ -2247,7 +2335,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <GitPullRequest className="w-5 h-5 text-emerald-400" />
-                      9. Semantra Pilot-Ready Workflows (WF-01 – WF-14)
+                      15. Semantra Workflows Index (WF-01 – WF-15)
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded">
                       Supported Operations
@@ -2554,7 +2642,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                     High-Assurance Enterprise B2B Governance
                   </div>
                   <h3 className="text-lg font-bold text-white font-sans mt-1">
-                    10. Zero-Trust Security Triad: mTLS ➔ ABAC ➔ HSM Pipeline
+                    13. Zero-Trust Security Blueprint: mTLS ➔ ABAC ➔ HSM (Reference)
                   </h3>
                   <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                     How Semantra eliminates API key leakage, prevents API endpoint proliferation through attribute-based field masking, and guarantees cryptographic non-repudiation for banking, automotive, and ERP integrations.
@@ -2685,7 +2773,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-bold text-white flex items-center gap-2">
                       <Sparkles className="w-5 h-5 text-indigo-400" />
-                      Enterprise Architecture Studios (P0–P2 Labs)
+                      12. Enterprise Architecture Studios (P0–P2 Labs)
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 rounded font-bold">
                       Enterprise Readiness Labs
@@ -2905,7 +2993,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                     </span>
                   </div>
                   <h3 className="text-lg font-bold text-white mt-1 font-sans">
-                    12. Data Contracts (ODC) &amp; CI/CD GitOps Integration
+                    14. Data Contracts (ODC) &amp; CI/CD GitOps Integration
                   </h3>
                   <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                     How Semantra bridges the gap between semantic design and enterprise deployment pipelines without executing transformation workloads or mutating cloud state directly.
@@ -3064,7 +3152,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                   </div>
                   <h3 className="text-lg font-bold text-white mt-1 font-sans flex items-center gap-2">
                     <Sparkles className="w-5 h-5 text-purple-400" />
-                    13. Bulk Ingestion &amp; AI Enrichment Studio
+                    7. Bulk Ingestion &amp; AI Enrichment Studio
                   </h3>
                   <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                     Authoritative guide to the high-throughput enterprise catalog onboarding workspace, automated structural gap diagnostics, granular AI enrichment modules, and the interactive pre-commit review grid.
@@ -3288,14 +3376,22 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-lg font-bold text-white font-sans">
-                      14. Human-in-the-Loop (HITL) Execution Console &amp; Safety Gate (WF-15)
+                      4. Human-in-the-Loop (HITL) Execution Console &amp; Destination Preview (WF-15)
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded font-bold">
                       Zero Unintended Mutations
                     </span>
                   </div>
                   <p className="text-slate-400 text-xs mt-1">
-                    Deterministic verification air-gap between automated mapping algorithms and customer production databases, eliminating AI hallucinations and silent schema corruption.
+                    Deterministic verification air-gap with live Destination Preview (transformed target values, cell-level error/warning highlights, Clean filter, active mapping legend, and row Inspect breakdown).
+                  </p>
+                </div>
+
+                {/* Destination Preview Highlight */}
+                <div className="p-4 bg-indigo-950/30 border border-indigo-800/50 rounded-xl space-y-1.5 text-[11px] text-indigo-100">
+                  <strong className="font-mono uppercase text-[10px] text-indigo-300 block">Destination Preview (v2.0)</strong>
+                  <p className="leading-relaxed text-slate-300">
+                    Toggle between <strong>Destination</strong>, <strong>Source → Dest</strong>, and <strong>Source</strong> views to verify how real uploaded rows will land after active mappings and transformations (prefixes, tiering, casing, ISO date cast, trim). Swapped columns (e.g. <code className="font-mono text-amber-300">col_4 ← col_5</code>) appear in the legend strip, errors/warnings highlight at the exact cell, and <strong>Inspect</strong> expands a field-by-field breakdown.
                   </p>
                 </div>
 
@@ -3409,7 +3505,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
 
         {/* Footer */}
         <div className="px-6 py-3 bg-slate-950 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-500 font-mono shrink-0">
-          <span>Semantra v1.3 Enterprise &amp; Pilot Workbench • Mapping Signals &amp; Scoring Reference Spec</span>
+          <span>Semantra v2.0 Enterprise Workbench • Auth/RBAC, HITL Destination Preview &amp; Governed MCP</span>
           <button 
             onClick={onClose}
             className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg font-sans font-semibold text-xs transition-colors cursor-pointer"

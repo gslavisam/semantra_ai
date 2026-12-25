@@ -191,6 +191,103 @@ const rolePolicies: Record<AppRole, RolePolicy> = {
 };
 
 let envLoadedSignature = "";
+let lastDemoUsersWarning: string | null = null;
+let lastDemoUsersLoadedCount = 0;
+
+function parseDemoUsersEnv(raw: string): { items: unknown[] | null; warning: string | null } {
+  const cleaned = raw
+    .replace(/^\uFEFF/, "")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .trim();
+
+  if (!cleaned) {
+    return { items: [], warning: null };
+  }
+
+  const normalizeParsed = (value: unknown): unknown[] | null => {
+    if (Array.isArray(value)) return value;
+    if (value && typeof value === "object") return [value];
+    return null;
+  };
+
+  const tryParse = (candidate: string): { ok: true; value: unknown } | { ok: false } => {
+    try {
+      return { ok: true, value: JSON.parse(candidate) };
+    } catch {
+      return { ok: false };
+    }
+  };
+
+  // Candidate 1: direct JSON
+  let candidates: string[] = [cleaned];
+
+  // Candidate 2: unwrap matching outer single/double quotes (common in env/secret UIs)
+  if (
+    cleaned.length >= 2 &&
+    ((cleaned.startsWith("'") && cleaned.endsWith("'")) ||
+      (cleaned.startsWith('"') && cleaned.endsWith('"')))
+  ) {
+    candidates.push(cleaned.slice(1, -1).trim());
+  }
+
+  // Candidate 3: unescape \" or \' from double-escaped pastes
+  const unescaped = cleaned
+    .replace(/\\"/g, '"')
+    .replace(/\\'/g, "'")
+    .replace(/\\n/g, " ")
+    .replace(/\\r/g, " ")
+    .trim();
+  if (unescaped !== cleaned) {
+    candidates.push(unescaped);
+    if (
+      unescaped.length >= 2 &&
+      ((unescaped.startsWith("'") && unescaped.endsWith("'")) ||
+        (unescaped.startsWith('"') && unescaped.endsWith('"')))
+    ) {
+      candidates.push(unescaped.slice(1, -1).trim());
+    }
+  }
+
+  // Candidate 4: strip trailing commas before } or ]
+  const expanded: string[] = [];
+  for (const c of candidates) {
+    expanded.push(c);
+    const noTrailingComma = c.replace(/,\s*([}\]])/g, "$1");
+    if (noTrailingComma !== c) expanded.push(noTrailingComma);
+  }
+
+  for (const candidate of expanded) {
+    const attempt = tryParse(candidate);
+    if (!attempt.ok) continue;
+
+    // Handle double-encoded JSON string (e.g. "\"[{...}]\"")
+    const unwrapped =
+      typeof attempt.value === "string" ? tryParse(attempt.value.trim()) : attempt;
+    if (!unwrapped.ok) continue;
+
+    const normalized = normalizeParsed(unwrapped.value);
+    if (normalized) {
+      return { items: normalized, warning: null };
+    }
+  }
+
+  // Strictly secret-free structural hint (never logs secret value or fragments)
+  const firstChar = cleaned[0];
+  const shapeHint =
+    firstChar === "["
+      ? "starts with '[' but contains malformed JSON"
+      : firstChar === "{"
+      ? "starts with '{' but contains malformed JSON"
+      : firstChar === "'" || firstChar === '"'
+      ? "appears wrapped in quotes around invalid JSON"
+      : "does not start with '[' or '{' (expected a JSON array of user objects)";
+
+  return {
+    items: null,
+    warning: `SEMANTRA_DEMO_USERS could not be parsed (${shapeHint}). Expected format: [{"username":"...","password":"<8+ chars>","role":"steward|analyst|viewer"}].`,
+  };
+}
 
 function loadEnvUsersIfChanged() {
   const adminUserEnv = normalizeUsername(process.env.SEMANTRA_ADMIN_USERNAME) || "admin";
@@ -200,6 +297,8 @@ function loadEnvUsersIfChanged() {
 
   if (signature === envLoadedSignature) return;
   envLoadedSignature = signature;
+  lastDemoUsersWarning = null;
+  lastDemoUsersLoadedCount = 0;
 
   // Remove previously loaded env users so updated env takes effect cleanly
   for (const [key, user] of usersStore.entries()) {
@@ -209,37 +308,47 @@ function loadEnvUsersIfChanged() {
   }
 
   if (demoUsersEnv.trim()) {
-    try {
-      const parsed = JSON.parse(demoUsersEnv);
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) {
-          const username = normalizeUsername(item?.username);
-          const password = typeof item?.password === "string" ? item.password : "";
-          const role = isValidAppRole(item?.role) ? item.role : null;
-          if (!USERNAME_PATTERN.test(username) || password.length < 8 || !role) {
-            continue;
-          }
-          const allowedMcpRoles = sanitizeMcpRoles(item?.allowedMcpRoles);
-          const rawDefaultMcp = item?.defaultMcpRole as McpRole | undefined;
-          const defaultMcpRole =
-            allowedMcpRoles && rawDefaultMcp && allowedMcpRoles.includes(rawDefaultMcp)
-              ? rawDefaultMcp
-              : allowedMcpRoles?.[0];
-
-          usersStore.set(username, {
-            username,
-            displayName: typeof item?.displayName === "string" && item.displayName.trim() ? item.displayName.trim() : username,
-            role,
-            source: "env",
-            ...(allowedMcpRoles ? { allowedMcpRoles } : {}),
-            ...(defaultMcpRole ? { defaultMcpRole } : {}),
-            createdAt: new Date().toISOString(),
-            passwordHash: hashPassword(password),
-          });
+    const parsedResult = parseDemoUsersEnv(demoUsersEnv);
+    if (!parsedResult.items) {
+      lastDemoUsersWarning = parsedResult.warning;
+      console.warn(`[auth] ${parsedResult.warning}`);
+    } else {
+      let skippedCount = 0;
+      for (const rawItem of parsedResult.items) {
+        const item = rawItem as Record<string, unknown> | null;
+        const username = normalizeUsername(item?.username);
+        const password = typeof item?.password === "string" ? item.password : "";
+        const role = isValidAppRole(item?.role) ? item.role : null;
+        if (!USERNAME_PATTERN.test(username) || password.length < 8 || !role) {
+          skippedCount++;
+          continue;
         }
+        const allowedMcpRoles = sanitizeMcpRoles(item?.allowedMcpRoles);
+        const rawDefaultMcp = item?.defaultMcpRole as McpRole | undefined;
+        const defaultMcpRole =
+          allowedMcpRoles && rawDefaultMcp && allowedMcpRoles.includes(rawDefaultMcp)
+            ? rawDefaultMcp
+            : allowedMcpRoles?.[0];
+
+        usersStore.set(username, {
+          username,
+          displayName:
+            typeof item?.displayName === "string" && item.displayName.trim()
+              ? item.displayName.trim()
+              : username,
+          role,
+          source: "env",
+          ...(allowedMcpRoles ? { allowedMcpRoles } : {}),
+          ...(defaultMcpRole ? { defaultMcpRole } : {}),
+          createdAt: new Date().toISOString(),
+          passwordHash: hashPassword(password),
+        });
+        lastDemoUsersLoadedCount++;
       }
-    } catch {
-      console.warn("[auth] Failed to parse SEMANTRA_DEMO_USERS JSON; ignoring invalid value.");
+      if (skippedCount > 0) {
+        lastDemoUsersWarning = `Skipped ${skippedCount} invalid entr${skippedCount === 1 ? "y" : "ies"} in SEMANTRA_DEMO_USERS (username must match 2-40 chars, password min 8 chars, role in admin|steward|analyst|viewer).`;
+        console.warn(`[auth] ${lastDemoUsersWarning}`);
+      }
     }
   }
 

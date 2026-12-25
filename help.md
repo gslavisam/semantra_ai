@@ -1,112 +1,128 @@
-# Uputstvo za Semantra React radnu površinu (Help Guide)
+# Uputstvo za Semantra v2.0 radnu površinu (Help Guide)
 
-Ovaj dokument je praktičan vodič za upotrebu **Semantra Enterprise Semantic Integration Workbench** web aplikacije izgrađene u **React 18 / TypeScript** okruženju sa Node.js Express backendom.
+Ovaj dokument je ažurirani vodič za **Semantra v2.0 Enterprise Semantic Integration Workbench** — web aplikaciju u **React 18 / TypeScript** okruženju sa jedinstvenim Express backendom za **AI Studio (`server.ts`)** i **Vercel (`api/mcp.ts` + `vercel.json`)**.
 
----
-
-## 🧭 Glavna navigacija i moduli
-
-Semantra pruža šest glavnih radnih celina dostupnih u gornjoj navigacionoj traci:
-
-1. **Workspace (Mapiranje & Profilisanje)**: Centralna radna površina za ingestiju izvornih i ciljnih šema, determinističko multi-signalno rangiranje predloga, analizu konfidencije, definisanje transformacija i automatsko generisanje koda (Python/Pandas, PySpark, dbt SQL, TypeScript).
-2. **Reverse Engineering (WF-13)**: Specijalizovani 7-stepeni proces za automatsku analizu i sintezu ugovora integracije iz sirovih JSON/XML payload-a, automatsku ekstrakciju stranih ključeva i kardinalnosti, sinhronizaciju sa test asercijama i kreiranje izvršnog koda.
-3. **Canonical Console (Upravljanje rečnikom)**: Centralni registar kanonskih entiteta, atributa i alijasa, sa Git-like grananjem (`main`, `draft`), **3-Way Merge Conflict Resolution** čarobnjakom za razrešavanje konflikata i nepromenljivim revizorskim tragom (Audit Trail).
-4. **Catalog (Katalog integracija)**: Pretraga, verifikacija i ponovna upotreba prethodno odobrenih integracionih šema i kanonskih modela sa proračunom kompatibilnosti.
-5. **Benchmarks (Kalibracija algoritama)**: Evaluacija preciznosti mapiranja kroz testne skupove podataka, poređenje profila bodovanja (Strict, Balanced, Semantic) i analiza uticaja korekcija analitičara.
-6. **System & Observability (Sistem & Sigurnost)**: Nadzor stanja sistema, telemetrija, upravljanje Circuit Breaker zaštitnim mehanizmima za AI pozive i verifikacija zaštite podataka (PII maskiranje).
+> **Napomena o dokumentaciji:** Arhivirani v1 Python/FastAPI/Streamlit dokumenti nalaze se u `project_docs/archive_v1/` i `docs/archive_v1/` i nisu merodavni za v2.0.
 
 ---
 
-## 🛠️ Detaljni vodič kroz ključne tokove
+## 1. Pregled i brzi početak (Overview & Quick Start)
 
-### 1. Workspace: Radni tok mapiranja i transformacija
+Semantra povezuje heterogene izvore podataka (SAP ERP, Workday, Salesforce, Oracle, eksterni CSV/JSON/Excel/DDL fajlovi) sa kanonskim poslovnim modelima — po principu **deterministic-first, bounded AI second**.
 
-1. **Izbor ili unos izvora i cilja**:
-   - Učitajte datoteke (CSV, JSON, XML, Excel ili DDL) ili izaberite pripremljene industrijske primere (npr. SAP IDoc, Workday, Salesforce, Stripe).
-   - Sistem automatski vrši profilisanje podataka (tipovi, kardinalnost, null-odnosi, primeri vrednosti).
-2. **Pokretanje determinističkog mapiranja**:
-   - Pokrenite algoritam bodovanja koji kombinuje:
-     - *Syntactic Match* (Levenshtein, Jaro-Winkler)
-     - *Token Jaccard & N-Gram preklapanje*
-     - *Semantička sličnost*
-     - *Kompatibilnost tipova podataka*
-     - *Strukturni kontekst i alijase*
-3. **Pregled i verifikacija (Review & Triage)**:
-   - Polja se automatski kategorišu:
-     - `High Confidence (≥ 0.80)`: Direktno preporučena mapiranja.
-     - `Needs Review (0.50 - 0.79)`: Zahteva proveru analitičara uz detaljan prikaz signala.
-     - `Unmapped Gap (< 0.50)`: Polja bez jasnog parnjaka koja zahtevaju manuelno mapiranje ili transformacionu logiku.
-4. **Transformacioni dizajn i generisanje koda**:
-   - Definišite operacije mapiranja: direktno preslikavanje, spajanje stringova, konverzija valuta, parsiranje datuma, uslovna logika.
-   - Generišite izvršni kod jednim klikom za:
-     - **Python (Pandas)**
-     - **PySpark (DataFrame API)**
-     - **dbt SQL (Model transformacije)**
-     - **TypeScript / JavaScript**
-5. **Assertions & Validacija**:
-   - Definišite ili generišite asercije (invarijante kvaliteta podataka: `NOT_NULL`, `UNIQUE`, `REGEX_MATCH`, `NUMERIC_RANGE`).
-   - Pokrenite evaluaciju asercija direktno u radnoj površini.
+**Navigacija u levom bočnom meniju (12 ekrana):**
+- **Core Workbench (6):** `Workspace`, `Catalog`, `Benchmarks`, `Governance`, `MCP Gateway`, `AI & System Settings`
+- **Architecture Studios (6):** `HITL Execution Console`, `Schema Drift Studio`, `Type Coercion Studio`, `Entity Resolution`, `Transactional Outbox`, `Multi-Protocol Studio`
 
 ---
 
-### 2. Reverse Engineering ugovora integracije (WF-13)
+## 2. Prijava, uloge i kontrola pristupa (Auth & RBAC)
 
-Strukturisani 7-stepeni proces koji od nepoznatog JSON/XML payload-a kreira čist, standardizovan ugovor:
-
-- **Korak 1 (Ingest & Health Audit)**: Validacija strukture, analiza popunjenosti polja, otkrivanje anomalija u tipovima.
-- **Korak 2 (Payload Deconstruction)**: Razbijanje ugnježdenih hijerarhija i automatsko uparivanje sa kanonskim pojmovima.
-- **Korak 3 (Smart Graph & FK Relations)**: Detekcija relacionih veza, primarnih/stranih ključeva i kardinalnosti (`1:1`, `1:N`, `N:1`).
-- **Korak 4 (Assertions Synchronization)**: Automatsko kreiranje pravila validacije i sinhronizacija sa testnim paketom.
-- **Korak 5 (Canonical Model Synthesis)**: Sinteza standardnog JSON Schema modela sa obogaćenom poslovnom semantikom.
-- **Korak 6 (Refined Contract & Export)**: Izvoz DDL skripti i koda transformacije.
-- **Korak 7 (Visual Architecture & BA Report)**: Interaktivni graf zavisnosti entiteta i izvoz izvršnog izveštaja za poslovne analitičare.
-
----
-
-### 3. Canonical Console i 3-Way Merge
-
-- **Kreiranje i rad na granama**: Radite izmene rečnika u izolovanoj radnoj grani (`draft`) bez uticaja na produkcioni `main` rečnik.
-- **3-Way Merge čarobnjak**: Kada je rad završen, pokrenite spajanje grane sa `main`. Ukoliko postoje kolizije, sistem otvara interaktivni vizuelni pregled gde za svaki atribut možete izabrati:
-  - *Keep Main* (zadrži postojeću vrednost iz glavne grane)
-  - *Use Draft* (prihvati izmenu iz radne grane)
-  - *Custom Override* (unesi prilagođenu novu definiciju)
-- **Kriptografski potpis**: Svaki merge generiše SHA-256 hash transakcije i trajno se upisuje u revizorski dnevnik (Stewardship Audit Trail).
+- **Prijavljivanje:** Pristup aplikaciji je zaštićen korisničkim imenom i lozinkom (server-side `scrypt` heširanje + HMAC token sesije). Token aplikacije stoji isključivo u memoriji pregledača i šalje se kroz zaglavlje **`X-Semantra-Auth: Bearer <token>`**.
+- **Prvi admin:** Ako env promenljive nisu podešene, pri prvom pokretanju pojavljuje se jednokratna forma za kreiranje početnog administratora (`POST /api/auth/setup`), koja se zaključava čim se admin inicira.
+- **4 uloge aplikacije i podrazumevani pristup:**
+  - `admin` — svih 12 ekrana, `Governance → Users & Roles`, reset/trip Circuit Breaker-a, sve MCP persone.
+  - `steward` — `Workspace`, `Catalog`, `Benchmarks`, `Governance` (bez `Users & Roles`), `MCP Gateway`, `HITL Execution Console`, sve MCP persone.
+  - `analyst` — `Workspace`, `Catalog`, `Benchmarks`, `MCP Gateway`, `HITL Execution Console`; MCP samo `analyst` i `restricted_user`.
+  - `viewer` — read-only pristup za `Workspace`, `Catalog`, `MCP Gateway`; MCP samo `restricted_user`.
+- **Podešavanje vidljivosti:** Kao `admin`, otvori **Governance → Users & Roles** za izmenu matrice ekrana, dozvoljenih MCP persona, upravljanje demo nalozima i brzi **Preview as: Steward / Analyst / Viewer**.
+- **Trajnost naloga:** Nalozi kreirani u UI žive u memoriji servera. Za trajne naloge na AI Studiju i Vercelu definiši **`SEMANTRA_ADMIN_PASSWORD`** (opciono `SEMANTRA_ADMIN_USERNAME`) i **`SEMANTRA_DEMO_USERS`** (JSON niz) u Secrets / Vercel Environment Variables.
 
 ---
 
-### 4. Human-in-the-Loop (HITL) Execution Console (WF-15)
+## 3. Workspace radni tok mapiranja (Koraci 1–6)
 
-**HITL Execution Console** predstavlja determinističku sigurnosnu branu između automatizovanog maper motora i produkcionih baza podataka / ERP sistema klijenta. Sprečava neautorizovane mutacije izolacijom graničnih slučajeva koje čovek (Data Steward) verifikuje.
-
-#### 4-stepeni tok izvršenja
-1. **Ingestija i Dry-Run simulacija**: Učitavanje batch-a (npr. 1.500+ zapisa) i simulacija transformacija u memorijskom prostoru sa **nula mutacija u produkciji**.
-2. **Staging & Exception Engine**: Automatsko prepoznavanje sigurnih mapiranja (≥ 90% konfidencija) i izolacija upozorenja, nepoznatih alijasa i kršenja šeme.
-3. **Pregled i razrešavanje izuzetaka (Human Review)**:
-   - **Fokus na izuzetke**: Prikazuje isključivo zapise kojima je potrebna ljudska pažnja.
-   - **Grupno rešavanje („Apply to All Similar”)**: Odobravanje alijasa (npr. `supplier_vat_id` → `tax_identification_number`) odmah razrešava sve identične pojave u čitavom batch-u.
-   - **Karantin (Dead-Letter Queue / DLQ)**: Kritične greške (npr. pogrešan format datuma ili negativni iznosi) mogu se izmeniti na licu mesta ili poslati u karantin, čime se **odblokira izvršenje preostalih ispravnih zapisa**.
-4. **Verifikovani Commit & Digitalni potpis**:
-   - Atomski upis verifikovanih zapisa u bazu.
-   - Generisanje jedinstvenog SHA-256 hash-a batch-a i beleženje digitalnog potpisa Data Steward-a (ime, uloga, obrazloženje).
-   - Izvoz kompletnog revizorskog izveštaja u `.JSON` formatu usklađenog sa **SOC2, ISO 27001 i EU AI Act (Član 14 - Ljudski nadzor)**.
-
-#### Kako pristupiti:
-- **Korak 6 u Workspace-u**: Dostupan direktno nakon koraka 5 (BA Report) kao `6. HITL Execution`.
-- **Brza akcija iz Code Output-a**: Klikom na `[ ⚡ HITL Batch Execution ]` u zaglavlju generisanog koda (`WorkspaceOutput`).
-- **Sidebar Architecture Studios**: Izborom stavke `HITL Execution Console` u bočnom meniju.
+1. **Setup & Ingestion:** Izbor ugrađenog scenarija ili upload eksternih fajlova (`CSV`, `JSON`, `XML`, `Excel`, `DDL`) uz opcione companion specifikacije (data dictionary). Podržan je i **Reverse Engineering (WF-13)** režim za ugovore integracije.
+2. **Candidates Review:** Pregled determinističkih multi-signalnih predloga mapiranja, preklapanja i konfidencije.
+3. **Decision Log:** Prihvatanje, odbijanje ili ručna korekcija mapiranja sa audit tragom.
+4. **Output Code & Tests:** Generisanje koda (`PySpark`, `dbt SQL`, `Python/Pandas`, `TypeScript`) i test asercija.
+5. **BA Report:** Izvršni izveštaj za poslovne analitičare.
+6. **HITL Execution:** Direktna veza ka dry-run i exception gate konzoli.
 
 ---
 
-### 5. Bezbednost i Bounded AI principi
+## 4. HITL Execution Console & Destination Preview (WF-15)
 
-- **Ograničeni AI (Bounded AI)**: Generativni AI (Google Gemini 2.5) služi isključivo kao savetodavni asistent (objašnjenja, predlozi optimizacije i sinteza arhitekture). Sve odluke i mapiranja ostaju deterministički i pod kontrolom analitičara.
-- **Automatsko PII maskiranje**: Pre bilo kakvog slanja podataka ka AI modelima, osetljivi podaci (imena, adrese, kreditne kartice, tokeni, JMBG) se automatski detektuju i maskiraju na klijentskom sloju.
-- **Circuit Breaker**: U slučaju prekoračenja limita ili grešaka eksternog servisa, sistem automatski aktivira zaštitu i prebacuje se u 100% lokalni deterministički režim rada.
+Deterministička sigurnosna brana pre upisa u produkciju:
+1. **Ingest & Dry-Run:** Simulacija batch-a u memoriji bez mutacija na destinaciji.
+2. **Destination Preview:** Prebacivanje prikaza između **`Destination`**, **`Source → Dest`** i **`Source`**, pregled primenjenih transformacija (npr. prefiks, tiering, ISO datum, trim), traka aktivnih mapiranja (označava zamenjene kolone), filter **`Clean`**, isticanje grešaka/upozorenja po ćeliji i dugme **`Inspect`** za detalje reda.
+3. **Human Review & DLQ:** Inline korekcija vrednosti, **Apply to All Similar** za ponovljene alijase i slanje blokiranih redova u karantin (**DLQ**).
+4. **Verified Commit & Audit:** Digitalni potpis i izvoz JSON revizorskog izveštaja.
 
 ---
 
-## ⌨️ Prečice i saveti za rad
+## 5. Governed MCP Gateway (`/mcp`)
 
-- Klikom na ikonu **Pomoć (?)** u zaglavlju aplikacije otvara se interaktivni tehnički vodič sa detaljnim formulama bodovanja, primerima i specifikacijama signala.
-- Sve generisane izveštaje, transformacije i ugovore možete direktno kopirati u clipboard ili preuzeti kao fajl (`.json`, `.py`, `.sql`, `.ts`, `.md`).
-- Stanje sesije i radni nacrti se automatski čuvaju lokalno u vašem pregledaču.
+- **Protokol:** Streamable HTTP / JSON-RPC 2.0 na ruti **`POST /mcp`** (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`).
+- **Odvojena autentifikacija:** Koristi **`Authorization: Bearer <smcp-session-token>`**, nezavisno od `X-Semantra-Auth` headera, tako da eksterni klijenti (Claude Desktop, Cursor, VS Code, Python, `curl`) rade bez sudara.
+- **MCP persone vezane za rolu aplikacije:** `finance_manager`, `analyst` i `restricted_user` — server odbija (`403`) svaku personu koju rola korisnika ne dozvoljava.
+- **Mogućnosti studija:** Sinhronizacija samo odobrenih mapiranja, izvoz **`semantic_catalog.yaml`**, **Eval & Red-Team** paket i uporedni **Gemini vs. Anthropic** eval.
+
+---
+
+## 6. Governance, Catalog & Users & Roles
+
+Centralna konzola sa karticama: **Canonical**, **Knowledge**, **Overlays & Runtime**, **Stewardship** (grane i 3-Way Merge), **Audit Trail**, **Import & AI Studio** i (samo za `admin`) **Users & Roles**.
+
+---
+
+## 7. Import & AI Enrichment Studio
+
+Grupni uvoz kanonskih i knowledge pojmova uz AI dopunu opisa, alijasa, tipova, PII/GDPR oznaka i interaktivnu mrežu za pregled pre snimanja.
+
+---
+
+## 8. Benchmarks & Learning Curves
+
+Evaluacija preciznosti, odziva i F1 skora kroz test skupove, poređenje profila bodovanja, Golden Master audit i praćenje uticaja ljudskih korekcija.
+
+---
+
+## 9. Bounded AI & Server API referenca
+
+AI pozivi idu isključivo preko servera (ključevi `GEMINI_API_KEY` i `ANTHROPIC_API_KEY` ostaju u server Secrets) uz **PII maskiranje** i **Circuit Breaker** fallback na deterministička pravila. Podržani modeli: **Gemini 4 Hydrogen** i **Anthropic Claude**.
+
+Stvarne rute (`server/createApp.ts`):
+- **Public:** `GET /api/health`, `GET /api/auth/status`, `POST /api/auth/setup`, `POST /api/auth/login`, `POST /api/auth/logout`
+- **Auth (`X-Semantra-Auth`):** `GET /api/auth/me`, `GET /api/auth/policy`, `POST /api/ai/copilot`, `POST /api/ai/analyze-companion`, `POST /api/ai/enhance-mappings`, `POST /api/ai/enrich-metadata`, `POST /api/ai/test-connection`, `POST /api/ai/pii-mask`, `GET /api/ai/circuit-breaker/status`, `GET /api/knowledge/*`, `POST /api/mcp/session|sync|eval/*`, `GET /api/mcp/overview|audit|export/yaml`
+- **Admin-only (`403` za ostale):** `PUT /api/auth/policy`, `GET|POST /api/auth/users`, `DELETE /api/auth/users/:username`, `POST /api/auth/preview-role`, `POST /api/ai/circuit-breaker/reset|trip`
+- **MCP (`Authorization: Bearer <smcp>`):** `GET|POST|DELETE /mcp`
+
+---
+
+## 10. Mapping Signals & Scoring referenca
+
+Heuristički skor u opsegu `0.00–1.00` za rangiranje i prioritizaciju pregleda (detaljne težine i profili su u interaktivnom **Help (?)** modalu).
+
+---
+
+## 11. Canonical, Knowledge & Overlay model
+
+Hijerarhija autoriteta: **Canonical Glossary** (najviši autoritet) → **Knowledge Runtime** → **Overlays** (nedestruktivne korekcije pre promocije).
+
+---
+
+## 12. Architecture Studios (P0–P2 Labs)
+
+Interaktivni studiji za napredne obrasce integracije: **Schema Drift Studio**, **Type Coercion Studio**, **Entity Resolution**, **Transactional Outbox** i **Multi-Protocol Studio** (`GraphQL AST ⇄ gRPC FieldMask`).
+
+---
+
+## 13. Bezbednosni blueprinti i Data Contracts (ODC / GitOps)
+
+Pored kontrola koje su **već aktivne na serveru** (Auth/RBAC, MCP Bearer HMAC, PII maskiranje, Circuit Breaker), aplikacija sadrži referentne blueprint prikaze za mTLS/ABAC/HSM i Open Data Contracts (ODC) GitOps integraciju.
+
+---
+
+## 14. Indeks tokova rada (WF-01 – WF-15)
+
+Detaljna tabela svih tokova (`WF-01`–`WF-15`) i njihovo mapiranje na ekrane u levom meniju dostupna je u interaktivnom **Help (?)** modalu.
+
+---
+
+## 15. Deployment (AI Studio & Vercel) i v1 arhiva
+
+- **AI Studio / lokalno:** `server.ts` pokreće `createApiApp()` iz `server/createApp.ts` uz Vite middleware na portu `3000`.
+- **Vercel:** `api/mcp.ts` koristi isti `createApiApp()`, a `vercel.json` prosleđuje `/mcp`, `/api/auth/*`, `/api/mcp/*`, `/api/ai/*`, `/api/knowledge/*` i `/api/health`.
+- **Baza i trajnost:** Lokalni SQLite fajl **ne** preživljava na Vercelu (read-only/privremeni `/tmp`). Za trajnu bazu na oba okruženja koristi **Turso (libSQL)**, **PostgreSQL (Neon/Supabase/Cloud SQL)** ili **Firebase Firestore**.
+- **Legacy v1:** Stariji Python/FastAPI/Streamlit dokumenti su premešteni u `project_docs/archive_v1/` i `docs/archive_v1/`.
