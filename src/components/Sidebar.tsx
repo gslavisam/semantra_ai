@@ -13,7 +13,8 @@ import {
   ArrowLeftRight,
   ChevronDown,
   ChevronRight,
-  Terminal
+  Terminal,
+  Presentation
 } from 'lucide-react';
 import { SemantraCopilot } from './SemantraCopilot';
 
@@ -23,6 +24,7 @@ interface SidebarProps {
   activeProvider?: string;
   activeModelName?: string;
   onOpenHelp?: () => void;
+  onOpenPresentations?: () => void;
   mappingCount?: number;
   lowConfidenceCount?: number;
   activeBranch?: string;
@@ -37,6 +39,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeProvider = 'gemini',
   activeModelName = 'gemini-4-hydrogen', 
   onOpenHelp,
+  onOpenPresentations,
   mappingCount = 5,
   lowConfidenceCount = 1,
   activeBranch = 'main',
@@ -188,6 +191,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
           aiProvider={activeProvider}
           aiModelName={activeModelName}
         />
+
+        {onOpenPresentations && (
+          <button
+            onClick={onOpenPresentations}
+            className="w-full flex items-center justify-between px-4 py-2 text-xs text-indigo-300 hover:bg-indigo-950/50 rounded-lg hover:text-indigo-200 text-left transition-colors font-medium border border-indigo-900/50 cursor-pointer"
+            title="Open Semantra v2.0 Interactive Presentations"
+          >
+            <div className="flex items-center gap-2.5">
+              <Presentation className="w-4 h-4 text-indigo-400" />
+              <span>Presentations</span>
+            </div>
+            <span className="text-[9px] font-mono bg-indigo-900/60 text-indigo-200 px-1.5 py-0.5 rounded uppercase">v2.0</span>
+          </button>
+        )}
 
         {onOpenHelp && (
           <button 

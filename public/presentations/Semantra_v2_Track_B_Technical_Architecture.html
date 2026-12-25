@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Semantra v2.0 — Track B: Technical &amp; Architecture Deep Dive</title>
+  <style>:root { --track-accent: #4338CA; }
+:root {
+  --stone-bg: #F5F2EC;
+  --stone-card: #FFFDFA;
+  --stone-alt: #EFECE4;
+  --stone-border: #D6D3C9;
+  --ink: #1C1917;
+  --ink-muted: #57534E;
+  --slate: #334155;
+  --emerald: #047857;
+  --emerald-bg: #ECFDF5;
+  --indigo: #4338CA;
+  --indigo-bg: #EEF2FF;
+  --amber: #B45309;
+  --amber-bg: #FFFBEB;
+  --dark-panel: #1E293B;
+  --surround: #23201D;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: var(--surround);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+}
+
+.stage-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px 24px 10px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.slide-deck {
+  position: relative;
+  width: min(100%, calc((100vh - 96px) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  max-height: calc(100vh - 96px);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--stone-bg);
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  background: var(--stone-bg);
+  padding: 28px 44px 36px;
+}
+
+.slide.active { display: flex; }
+
+.slide-accent {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 6px;
+  background: var(--track-accent);
+}
+
+/* Cover slide */
+.slide-cover {
+  background: linear-gradient(135deg, #1C1917 0%, #292524 62%, #1E293B 100%);
+  color: #F5F2EC;
+  justify-content: center;
+  padding: 64px 72px;
+}
+
+.slide-cover .cover-stripe {
+  position: absolute;
+  top: 0; bottom: 0; left: 0;
+  width: 14px;
+  background: var(--track-accent);
+}
+
+.cover-kicker {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #A8A29E;
+  margin-bottom: 18px;
+}
+
+.cover-title {
+  font-size: clamp(34px, 4.2vw, 56px);
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #FFFDFA;
+  margin-bottom: 20px;
+}
+
+.cover-sub {
+  font-size: clamp(15px, 1.55vw, 20px);
+  line-height: 1.48;
+  color: #D6D3C9;
+  max-width: 820px;
+  margin-bottom: 34px;
+}
+
+.cover-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.cover-chip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 7px 13px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #E7E5E4;
+}
+
+/* Header */
+.slide-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.slide-kicker {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.badge-group { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+
+.badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 3px 9px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.badge-live { color: var(--emerald); background: var(--emerald-bg); border-color: #6EE7B7; }
+.badge-sim { color: var(--indigo); background: var(--indigo-bg); border-color: #A5B4FC; }
+.badge-ref { color: var(--amber); background: var(--amber-bg); border-color: #FCD34D; }
+
+.slide-title {
+  font-size: clamp(20px, 2.2vw, 29px);
+  line-height: 1.18;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  padding-bottom: 12px;
+  border-bottom: 1.5px solid var(--stone-border);
+  margin-bottom: 16px;
+}
+
+.slide-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.layout-single {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.layout-stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.layout-split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 0.92fr 1.08fr;
+  gap: 16px;
+  min-height: 0;
+  align-items: stretch;
+}
+
+/* Cards */
+.bullet-card {
+  background: var(--stone-card);
+  border: 1px solid var(--stone-border);
+  border-radius: 10px;
+  padding: 20px 26px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.bullet-compact {
+  padding: 13px 22px;
+  flex: 0 1 auto;
+}
+
+.bullet-card ul { list-style: none; }
+
+.bullet-card li {
+  position: relative;
+  padding-left: 18px;
+  font-size: clamp(12.5px, 1.18vw, 15.5px);
+  line-height: 1.46;
+  color: var(--ink);
+  margin-bottom: 9px;
+}
+
+.bullet-compact li {
+  font-size: clamp(11.2px, 0.98vw, 13px);
+  line-height: 1.4;
+  margin-bottom: 5px;
+}
+
+.bullet-card li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.56em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--track-accent);
+}
+
+.bullet-card li.b-sub {
+  margin-left: 22px;
+  font-size: clamp(11.2px, 1vw, 13.5px);
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+}
+
+.bullet-card li.b-sub::before {
+  background: transparent;
+  border: 1.5px solid var(--slate);
+  width: 5px;
+  height: 5px;
+}
+
+.bullet-card code, .deck-table code, .qa-item code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: #ECE8DF;
+  color: #1E293B;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+/* Diagrams */
+.diagram-card {
+  background: var(--dark-panel);
+  border-radius: 10px;
+  padding: 18px 22px;
+  overflow: auto;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.diagram-card pre {
+  font-family: var(--font-mono);
+  font-size: clamp(9px, 0.88vw, 12px);
+  line-height: 1.38;
+  color: #E2E8F0;
+  white-space: pre;
+}
+
+/* Tables */
+.table-wrap {
+  background: var(--stone-card);
+  border: 1px solid var(--stone-border);
+  border-radius: 10px;
+  overflow: auto;
+  flex: 1 1 auto;
+}
+
+.deck-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: clamp(10.5px, 0.96vw, 12.8px);
+}
+
+.deck-table.table-dense {
+  font-size: clamp(9.5px, 0.84vw, 11.4px);
+}
+
+.deck-table th {
+  background: var(--slate);
+  color: #FFFFFF;
+  font-weight: 700;
+  text-align: left;
+  padding: 9px 12px;
+  position: sticky;
+  top: 0;
+  letter-spacing: 0.02em;
+}
+
+.deck-table td {
+  padding: 7.5px 12px;
+  border-bottom: 1px solid #E7E3DA;
+  line-height: 1.36;
+  vertical-align: top;
+}
+
+.deck-table tr:nth-child(even) td { background: var(--stone-alt); }
+.deck-table td:first-child { font-weight: 600; color: var(--ink); }
+
+/* Custom Visuals */
+.visual-card {
+  background: var(--stone-card);
+  border: 1px solid var(--stone-border);
+  border-radius: 10px;
+  padding: 16px 20px;
+}
+
+.visual-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: var(--ink-muted);
+  margin-bottom: 12px;
+}
+
+.gauge-bar {
+  display: grid;
+  grid-template-columns: 60fr 25fr 15fr;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--stone-border);
+}
+
+.gauge-seg {
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gauge-low { background: #FFF1F2; color: #9F1239; border-right: 2px dashed #E11D48; }
+.gauge-med { background: #FFFBEB; color: #92400E; border-right: 2px dashed #D97706; }
+.gauge-high { background: #ECFDF5; color: #065F46; }
+
+.seg-range { font-family: var(--font-mono); font-size: 11px; font-weight: 700; }
+.seg-title { font-size: 14px; font-weight: 800; }
+.seg-desc { font-size: 10.5px; opacity: 0.9; }
+
+.gauge-axis {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-muted);
+  margin-top: 6px;
+}
+
+.chart-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sig-row {
+  display: grid;
+  grid-template-columns: 160px 1fr 38px;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.8px;
+}
+
+.sig-name { font-family: var(--font-mono); color: var(--ink); font-weight: 600; white-space: nowrap; }
+.sig-track { height: 11px; background: #EAE6DC; border-radius: 99px; overflow: hidden; }
+.sig-fill { height: 100%; border-radius: 99px; }
+.sig-val { font-family: var(--font-mono); font-weight: 700; color: var(--slate); text-align: right; }
+
+/* Slide footer */
+.slide-footer {
+  position: absolute;
+  bottom: 11px; left: 44px; right: 44px;
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--ink-muted);
+}
+
+.slide-cover .slide-footer { color: #A8A29E; left: 72px; right: 44px; }
+
+/* Bottom Presenter Bar */
+.toolbar {
+  height: 58px;
+  background: #171412;
+  border-top: 1px solid #332E2A;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  color: #E7E5E4;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.progress-line {
+  position: fixed;
+  top: 0; left: 0;
+  height: 3px;
+  background: var(--track-accent);
+  transition: width 0.2s ease;
+  z-index: 40;
+}
+
+.tb-group { display: flex; align-items: center; gap: 8px; }
+
+.tb-btn {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #E7E5E4;
+  background: #292524;
+  border: 1px solid #44403C;
+  border-radius: 6px;
+  padding: 7px 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tb-btn:hover { background: #3A3531; border-color: #78716C; color: #FFFFFF; }
+.tb-btn.active { background: var(--track-accent); border-color: var(--track-accent); color: #FFFFFF; }
+.tb-counter { font-family: var(--font-mono); font-size: 12px; color: #A8A29E; min-width: 72px; text-align: center; }
+
+/* Notes drawer */
+.notes-drawer {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 66px;
+  width: min(920px, calc(100vw - 40px));
+  max-height: 220px;
+  overflow-y: auto;
+  background: rgba(28, 25, 23, 0.96);
+  color: #F5F2EC;
+  border: 1px solid #57534E;
+  border-radius: 10px;
+  padding: 16px 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  display: none;
+  z-index: 50;
+}
+
+.notes-drawer.open { display: block; }
+.notes-label { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; color: #A8A29E; text-transform: uppercase; margin-bottom: 6px; }
+.notes-text { font-size: 13.5px; line-height: 1.55; color: #F5F2EC; }
+
+/* Modals (Grid & Q&A) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(12, 10, 9, 0.84);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  z-index: 60;
+}
+
+.modal-backdrop.open { display: flex; }
+
+.modal-box {
+  width: min(1100px, 100%);
+  max-height: 86vh;
+  background: var(--stone-bg);
+  color: var(--ink);
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5);
+}
+
+.modal-head {
+  padding: 16px 22px;
+  background: var(--ink);
+  color: #F5F2EC;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modal-head h3 { font-size: 15px; font-weight: 700; }
+
+.modal-body {
+  padding: 20px 22px;
+  overflow-y: auto;
+}
+
+.grid-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.grid-tile {
+  background: var(--stone-card);
+  border: 1.5px solid var(--stone-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.14s ease;
+}
+
+.grid-tile:hover { border-color: var(--track-accent); transform: translateY(-1px); }
+.grid-tile.current { border-color: var(--track-accent); background: #FFFFFF; box-shadow: 0 0 0 2px rgba(4, 120, 87, 0.16); }
+.gt-num { font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--ink-muted); margin-bottom: 4px; }
+.gt-title { font-size: 12.5px; font-weight: 700; color: var(--ink); line-height: 1.3; }
+
+.qa-item {
+  background: var(--stone-card);
+  border: 1px solid var(--stone-border);
+  border-radius: 8px;
+  padding: 13px 16px;
+  margin-bottom: 10px;
+}
+.qa-q { font-size: 13.5px; font-weight: 700; color: var(--ink); margin-bottom: 5px; }
+.qa-a { font-size: 12.5px; line-height: 1.5; color: var(--ink-muted); }
+
+/* Print / Export to 16:9 PDF */
+@media print {
+  @page { size: 13.333in 7.5in; margin: 0; }
+  html, body { height: auto; overflow: visible; background: var(--stone-bg); }
+  .toolbar, .notes-drawer, .modal-backdrop, .progress-line { display: none !important; }
+  .stage-wrap { display: block; padding: 0; }
+  .slide-deck { width: 100%; max-height: none; aspect-ratio: auto; box-shadow: none; border-radius: 0; }
+  .slide {
+    position: relative !important;
+    display: flex !important;
+    width: 13.333in;
+    height: 7.5in;
+    page-break-after: always;
+    break-after: page;
+  }
+}
+</style>
+</head>
+<body>
+  <div id="progress" class="progress-line"></div>
+  <div class="app-shell">
+    <main class="stage-wrap">
+      <div class="slide-deck"><section class="slide slide-cover active" data-note="Welcome the audience, frame the duration and session focus, and mention that slides alternate concise visuals with live Semantra v2.0 screens.">  <div class="cover-stripe"></div>  <div class="cover-kicker">SEMANTRA v2.0 · ENTERPRISE SEMANTIC INTEGRATION WORKBENCH</div>  <h1 class="cover-title">Track B: Technical &amp; Architecture Deep Dive</h1>  <p class="cover-sub">Unified Express backend (34 routes), dual-header Auth/RBAC (scrypt + HMAC), HITL Destination Preview validator, Streamable HTTP MCP Gateway, AI evals &amp; Circuit Breaker, Architecture Studios, and deployment parity.</p>  <div class="cover-meta">    <span class="cover-chip">30–45 min · Architects &amp; Engineers</span>    <span class="cover-chip">21 Content Slides + Embedded Notes</span>    <span class="cover-chip">Shortcuts: ←/→ · N Notes · G Grid · Q Q&amp;A · F Fullscreen</span>  </div>  <div class="slide-footer"><span>Semantra v2.0 · Warm Stone Edition</span><span>1 / 22</span></div></section><section class="slide" data-note="State the ground rules upfront: we will be explicit about what is live server-enforced, what is an interactive simulation lab, and what is a target enterprise reference blueprint.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act I: Architectural Thesis &amp; Runtime Topology · Slide 1</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span><span class="badge badge-sim">INTERACTIVE SIMULATION LAB</span></div>  </div>  <h2 class="slide-title">Title: Semantra v2.0 — Architecture &amp; Security Deep Dive</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Subtitle:</strong> Unified Express Backend, Fail-Closed Auth/RBAC, HITL Validation Engine, Governed MCP Gateway &amp; Enterprise Pattern Studios</li><li class="b-main"><strong>Scope Snapshot:</strong></li><li class="b-sub">React 18 / TypeScript SPA + single shared Express app (<code>server/createApp.ts</code>)</li><li class="b-sub"><strong>34 HTTP / JSON-RPC route handlers</strong> (identical across AI Studio and Vercel)</li><li class="b-sub">Strict separation between live server-enforced controls, simulation labs, and target enterprise blueprints.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>2 / 22</span></div></section><section class="slide" data-note="Trace the two distinct auth arrows explicitly (`X-Semantra-Auth` vs `Authorization`). Call out the single shared Express factory (`server/createApp.ts`) powering both local Node/Vite and Vercel serverless.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act I: Architectural Thesis &amp; Runtime Topology · Slide 2</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">System Architecture Overview</h2>  <div class="slide-body"><div class="layout-stack"><div class="diagram-card"><pre>┌─────────────────────────────────────────────────────────────────────────┐
+│                       CLIENT BROWSER (React 18 SPA)                     │
+│  12 Screens: 6 Core Workbench  │  6 Architecture Studios (P0-P2)        │
+│  In-memory auth token store    │  Workspace state (localStorage)        │
+│  Explicit authFetch() helper   │  (no window.fetch monkey-patching)     │
+└───────────────┬─────────────────────────────────────────┬───────────────┘
+                │ X-Semantra-Auth: Bearer &lt;sauth.*&gt;       │ Authorization:
+                ▼ (App Session &amp; RBAC)                    ▼ Bearer &lt;smcp.*&gt;
+┌─────────────────────────────────────────────────────────────────────────┐
+│             UNIFIED EXPRESS BACKEND (server/createApp.ts)               │
+│  • Auth &amp; RBAC Middleware (fail-closed, scrypt+salt, HMAC-SHA256)       │
+│  • Role Policy Matrix (4 App Roles -&gt; 12 Tabs + MCP Personas)           │
+│  • Streamable HTTP JSON-RPC 2.0 MCP Server (/mcp)                       │
+│  • AI Proxy (Gemini 4 Hydrogen &amp; Anthropic Claude)                      │
+│    └─► Server-Side PII Masking + Circuit Breaker Deterministic Fallback │
+└───────────────────────────────┬─────────────────────────────────────────┘
+                                ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                    PERSISTENCE &amp; BOUNDARY REALITY                       │
+│  • Demo Auth &amp; MCP Audit: in-memory (+ env-seeded accounts)             │
+│  • Serverless Note: local SQLite file is ephemeral on Vercel            │
+│  • Durable Upgrade Paths: Turso/libSQL, PostgreSQL, or Firestore        │
+└─────────────────────────────────────────────────────────────────────────┘</pre></div><div class="bullet-card bullet-compact"><ul><li class="b-main"><strong>End-to-End Runtime Diagram:</strong></li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>3 / 22</span></div></section><section class="slide" data-note="Architects deeply appreciate honesty here. Naming simulation labs and reference blueprints upfront preempts skepticism and keeps Q&amp;A productive.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act I: Architectural Thesis &amp; Runtime Topology · Slide 3</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span><span class="badge badge-sim">INTERACTIVE SIMULATION LAB</span><span class="badge badge-ref">REFERENCE BLUEPRINT</span></div>  </div>  <h2 class="slide-title">Truth-in-Architecture: Capability Tiers Matrix</h2>  <div class="slide-body"><div class="layout-stack"><div class="table-wrap"><table class="deck-table"><thead><tr><th>Tier</th><th>What Lives Here</th><th>Production Status</th></tr></thead><tbody><tr><td><strong><code>LIVE SERVER-ENFORCED</code></strong></td><td>Auth/RBAC (<code>scrypt</code> + HMAC), fail-closed <code>/api/*</code> gate, MCP <code>Authorization</code> Bearer &amp; <code>403</code> persona guard, PII masking, Circuit Breaker, HITL RFC 4180 validator, Mode 1/2 engine</td><td>Ready for pilot integration &amp; review</td></tr><tr><td><strong><code>INTERACTIVE SIMULATION LAB</code></strong></td><td>720-row HITL simulator, <code>Schema Drift</code>, <code>Type Coercion</code>, <code>Entity Resolution</code>, <code>Transactional Outbox</code>, <code>Multi-Protocol</code> studios</td><td>Interactive architecture validation labs (in-memory/client)</td></tr><tr><td><strong><code>REFERENCE BLUEPRINT</code></strong></td><td>mTLS / ABAC / HSM pipeline, external GitOps ODC promotion, durable external SQL/NoSQL store</td><td>Target design patterns documented for hardening</td></tr></tbody></table></div><div class="bullet-card bullet-compact"><ul><li class="b-main"><strong>Explicit Engineering Honesty:</strong></li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>4 / 22</span></div></section><section class="slide" data-note="Explain *why* we intentionally avoid `window.fetch` monkey-patching: sandboxed preview iframes expose `window.fetch` as a getter-only property, causing runtime crashes (`TypeError`). Explicit `authFetch()` solves both compatibility and code auditability.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act II: Auth, RBAC &amp; Multi-Role Security · Slide 4</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">Dual-Header Security Isolation</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Why Two Distinct Bearer Headers?</strong></li><li class="b-sub">**<code>X-Semantra-Auth: Bearer &lt;sauth.*&gt;</code>** — Authenticates human workbench users across <code>/api/auth/<em></code>, <code>/api/ai/</em></code>, <code>/api/knowledge/<em></code>, and <code>/api/mcp/</em></code> management routes.</li><li class="b-sub">**<code>Authorization: Bearer &lt;smcp.*&gt;</code>** — Authenticates external MCP clients (Claude Desktop, Cursor, VS Code, Python, <code>curl</code>) against <code>POST /mcp</code>.</li><li class="b-main"><strong>Key Security Invariants:</strong></li><li class="b-sub">App auth tokens live <strong>strictly in JavaScript memory</strong> (never <code>localStorage</code> or <code>sessionStorage</code>).</li><li class="b-sub">Frontend uses an explicit <strong><code>authFetch()</code></strong> wrapper—never mutating <code>window.fetch</code> (critical for getter-only iframe sandboxes such as AI Studio preview).</li><li class="b-sub">External MCP clients never receive or handle user session tokens.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>5 / 22</span></div></section><section class="slide" data-note="Highlight `scryptSync` + random salt + `timingSafeEqual` (no plain-text compares, no weak SHA-256 hashes), HMAC-SHA256 signed `sauth.*` tokens, self-locking first-run setup (`POST /api/auth/setup`), and fail-closed `401`/`403` enforcement.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act II: Auth, RBAC &amp; Multi-Role Security · Slide 5</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">Cryptographic Auth &amp; Fail-Closed Middleware</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Auth Internals (<code>server/auth.ts</code>):</strong></li><li class="b-sub">Password hashing: Node <code>crypto.scryptSync</code> with per-user random salt + <code>crypto.timingSafeEqual</code> verification.</li><li class="b-sub">Session tokens: HMAC-SHA256 signed payloads (<code>sauth.*</code>) carrying <code>sessionId</code>, <code>username</code>, <code>role</code>, <code>isPreview</code>, <code>impersonatedBy</code>, <code>issuedAt</code>, and <code>expiresAt</code>.</li><li class="b-sub">First-run bootstrap: <code>GET /api/auth/status</code> flags <code>setupRequired: true</code> when no env credentials exist; <code>POST /api/auth/setup</code> lets the first admin claim the instance and immediately locks itself.</li><li class="b-main"><strong>Fail-Closed Route Gating (<code>server/createApp.ts</code>):</strong></li><li class="b-sub">Public: <code>GET /api/health</code>, <code>GET /api/auth/status</code>, <code>POST /api/auth/setup</code>, <code>POST /api/auth/login</code>, <code>POST /api/auth/logout</code>.</li><li class="b-sub">Authenticated (<code>requireAuth</code>): all <code>/api/*</code> routes (returns <code>401</code> on missing/invalid/expired token).</li><li class="b-sub">Admin-only (<code>requireAdmin</code>): <code>PUT /api/auth/policy</code>, <code>GET|POST /api/auth/users</code>, <code>DELETE /api/auth/users/:username</code>, <code>POST /api/auth/preview-role</code>, and Circuit Breaker <code>reset</code>/<code>trip</code> (returns <code>403</code> otherwise).</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>6 / 22</span></div></section><section class="slide" data-note="Explain the operational reality behind `parseDemoUsersEnv()`—copying JSON into secret managers frequently introduces BOMs, curly quotes, or double-encoded strings. Our parser tolerates those safely while emitting **strictly secret-free** diagnostics.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act II: Auth, RBAC &amp; Multi-Role Security · Slide 6</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">Resilient Environment-Seeded Accounts</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Why Env Seeding Matters:</strong> Runtime UI-created users stay in server memory and disappear on restart or Vercel cold start. Configuring environment secrets keeps accounts deterministic across restarts:</li><li class="b-sub"><code>SEMANTRA_ADMIN_USERNAME</code> + <code>SEMANTRA_ADMIN_PASSWORD</code> (seeds initial admin).</li><li class="b-sub"><code>SEMANTRA_DEMO_USERS</code> (JSON array seeding <code>steward</code>, <code>analyst</code>, <code>viewer</code> with optional per-user MCP overrides).</li><li class="b-main"><strong>Resilient <code>parseDemoUsersEnv()</code> Parser:</strong></li><li class="b-sub">Real-world secret managers often wrap JSON or insert formatting artifacts. Our parser safely handles UTF-8 BOM, smart/curly quotes, matching outer <code>&#x27;...&#x27;</code>/<code>&quot;...&quot;</code> quotes, escaped <code>\&quot;</code>/<code>\&#x27;</code>/<code>\n</code>, trailing commas, single-object wrap, and double-encoded JSON strings.</li><li class="b-sub">Diagnostics log <strong>strictly secret-free shape hints</strong> and invalid-entry skip counts—never raw values or passwords.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>7 / 22</span></div></section><section class="slide" data-note="Walk through `AppRole` × `allowedTabs` × `allowedMcpRoles`. Stress that UI tab hiding is only UX convenience—real security lives on the server (`requireAdmin` and `403` checks on `/api/mcp/session`).">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act II: Auth, RBAC &amp; Multi-Role Security · Slide 7</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">Role Policy Matrix &amp; Users &amp; Roles Admin Panel</h2>  <div class="slide-body"><div class="layout-stack"><div class="table-wrap"><table class="deck-table"><thead><tr><th>Role</th><th>Default <code>allowedTabs</code></th><th><code>allowedMcpRoles</code></th><th><code>defaultMcpRole</code></th><th><code>canEdit</code></th><th><code>canManageUsers</code></th></tr></thead><tbody><tr><td><code>admin</code></td><td>All 12 tabs</td><td><code>finance_manager</code>, <code>analyst</code>, <code>restricted_user</code></td><td><code>finance_manager</code></td><td><code>true</code></td><td><code>true</code></td></tr><tr><td><code>steward</code></td><td><code>workspace</code>, <code>catalog</code>, <code>benchmarks</code>, <code>admin</code>, <code>mcp_gateway</code>, <code>hitl_execution</code></td><td><code>finance_manager</code>, <code>analyst</code>, <code>restricted_user</code></td><td><code>finance_manager</code></td><td><code>true</code></td><td><code>false</code></td></tr><tr><td><code>analyst</code></td><td><code>workspace</code>, <code>catalog</code>, <code>benchmarks</code>, <code>mcp_gateway</code>, <code>hitl_execution</code></td><td><code>analyst</code>, <code>restricted_user</code></td><td><code>analyst</code></td><td><code>true</code></td><td><code>false</code></td></tr><tr><td><code>viewer</code></td><td><code>workspace</code>, <code>catalog</code>, <code>mcp_gateway</code></td><td><code>restricted_user</code></td><td><code>restricted_user</code></td><td><code>false</code></td><td><code>false</code></td></tr></tbody></table></div><div class="bullet-card bullet-compact"><ul><li class="b-main"><strong>Server-Enforced Policy (<code>AppRole</code> × Tabs × MCP Personas):</strong></li><li class="b-main"><strong>Admin Panel (<code>Governance → Users &amp; Roles</code>):</strong></li><li class="b-sub">Live interactive 12-screen + MCP permission matrix editor (<code>PUT /api/auth/policy</code>).</li><li class="b-sub">Demo user CRUD (<code>GET|POST|DELETE /api/auth/users</code>).</li><li class="b-sub"><strong>1-click Role Preview</strong> (<code>POST /api/auth/preview-role</code>) issues a signed preview token (<code>isPreview: true</code>) so admins inspect exact Steward/Analyst/Viewer enforcement without switching credentials.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>8 / 22</span></div></section><section class="slide" data-note="Keep brief for technical audiences—call out `SEMANTRA_SCORING_PROFILE`, zero LLM weight in 4 profiles, FK topology extraction, and constraint sync into test suites.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act III: Mapping Engine &amp; HITL Destination Preview · Slide 8</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">Deterministic 10-Signal Engine &amp; Mode 1/2 Bridge</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Scoring Mechanics:</strong></li><li class="b-sub">Normalized heuristic score (<code>0.00–1.00</code>) across 10 signals (<code>name</code>, <code>pattern</code>, <code>statistical</code>, <code>semantic</code>, <code>embedding</code>, <code>knowledge</code>, <code>overlap</code>, <code>correction</code>, <code>canonical</code>, <code>llm</code>).</li><li class="b-sub">5 configurable profiles (<code>SEMANTRA_SCORING_PROFILE</code>): <code>Balanced</code>, <code>Schema Only</code>, <code>Data Rich</code>, <code>Canonical First</code>, <code>Description Priority</code> — with <code>llm = 0.00</code> in all 4 specialized profiles.</li><li class="b-main"><strong>Mode 2 → Mode 1 Technical Bridge:</strong></li><li class="b-sub">Contract Reverse Engineering parses raw JSON/XML, OData/WSDL, and Talend <code>tMap</code> XML → extracts FK graphs (<code>1:1</code>, <code>1:N</code>, <code>N:1</code>, <code>CASCADE</code>/<code>RESTRICT</code>) and constraints (<code>PRIMARY_KEY</code>, <code>NOT_NULL</code>, <code>CHECK</code>, <code>PII_MASKED</code>) → synthesizes JSON Schema models → syncs invariants directly to the Assertions Test Suite and Catalog.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>9 / 22</span></div></section><section class="slide" data-note="Highlight a crucial security choice: we **never** `eval()` or run arbitrary Python `transformationCode` in the browser. Preview transforms use a narrow, safe built-in allowlist (`Prefix`, `Revenue Tiering`, `Case`, `ISO Date`, `Trim`). Also explain why `&lt; 85%` unapproved mappings are hoisted to a single schema-level advisory banner instead of spamming every row.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act III: Mapping Engine &amp; HITL Destination Preview · Slide 9</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED (parser</span><span class="badge badge-live">validator)</span><span class="badge badge-sim">INTERACTIVE SIMULATION LAB (720-row generator)</span></div>  </div>  <h2 class="slide-title">HITL Batch Validator &amp; Transform Preview Architecture</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Browser-Safe Ingestion (<code>src/utils/batchValidator.ts</code>):</strong></li><li class="b-sub">Supports real RFC 4180 <code>.csv</code> (quoted fields, escaped quotes, CRLF/LF) and <code>.json</code> arrays/envelopes up to <strong>5,000 rows</strong>, plus 12-row sample CSV and 720-row deterministic simulator (~92% clean / ~5% review / ~3% blocked).</li><li class="b-sub">Never executes arbitrary Python <code>transformationCode</code> in the browser!</li><li class="b-main"><strong>Safe Built-In Transform Previewers (<code>applyPreviewTransformation</code>):</strong></li><li class="b-sub"><code>Prefix</code> rules (<code>1000 → C-1000</code>), <code>Revenue Tiering</code> (<code>&gt;= 200k Enterprise</code>, <code>&gt;= 100k Premium</code>, <code>&gt;= 75k Midmarket</code>, else <code>Standard</code>), <code>Uppercase</code>/<code>Lowercase</code> normalization, <code>ISO Date</code> cast (<code>YYYY/MM/DD → YYYY-MM-DD</code>), and <code>Whitespace trim</code>.</li><li class="b-main"><strong>Two-Layer Validation:</strong></li><li class="b-sub"><em>Row-level</em>: Semantic detection uses both field name and <code>conceptName</code> (works even for generic <code>col_1</code>, <code>col_3</code>). Errors (<code>blocked</code>) catch empty keys, invalid numbers/dates, non-ISO-4217 currencies; warnings (<code>needs_review</code>) catch duplicates, <code>VARCHAR(N)</code> overflow on the <strong>transformed</strong> value, and non-ISO country codes.</li><li class="b-sub"><em>Schema-level</em>: Unapproved mappings <code>&lt; 85%</code> appear <strong>once</strong> in the <code>Schema advisory</code> banner—preventing false per-row noise.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>10 / 22</span></div></section><section class="slide" data-note="Call out the performance trade-off: DOM renders up to 200 filtered rows while KPIs and CSV exports compute across the entire batch (`&lt;= 5,000` rows in browser), guaranteeing exact accounting (`autoMatched + needsReview + blocked + quarantined === total`).">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act III: Mapping Engine &amp; HITL Destination Preview · Slide 10</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">Destination Preview UX &amp; Audit Accounting</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Table &amp; Diagnostic Mechanics:</strong></li><li class="b-sub">Auto-switches to <strong>Destination Preview</strong> upon batch load with 3 toggles: <code>Destination</code> · <code>Source → Dest</code> · <code>Source</code>.</li><li class="b-sub">Filter tabs: <code>All</code> · <code>Clean</code> · <code>Review</code> · <code>Blocked</code> · <code>DLQ</code> (search across values and error text).</li><li class="b-sub"><strong>Active Mapping Legend:</strong> Surfaces readable <code>conceptName</code> and highlights <strong>swapped columns</strong> (e.g., <code>col_5 → col_4</code>).</li><li class="b-sub">Cell-level red/amber highlights, tooltip explanations, and expandable row <code>Inspect</code> drawer (<code>source → rule → target → validation</code>).</li><li class="b-main"><strong>Performance &amp; Exact Accounting:</strong></li><li class="b-sub">Renders first <strong>200 filtered rows</strong> for snappy interaction while KPIs and CSV exports always cover the <strong>entire batch</strong>.</li><li class="b-sub">Strict invariant: <code>autoMatched + needsReview + blocked + quarantined === total</code>.</li><li class="b-sub">Dual export: <code>Clean CSV</code> (transformed destination rows) and <code>DLQ CSV</code> (raw failing rows + <code>_row_id</code>, <code>_status</code>, <code>_issue_reason</code>).</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>11 / 22</span></div></section><section class="slide" data-note="Confirm Streamable HTTP / JSON-RPC 2.0 compliance (`initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`). Emphasize approved-only sync into the in-memory knowledge mirror.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act IV: Governed MCP Gateway &amp; AI Evals · Slide 11</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">Streamable HTTP / JSON-RPC 2.0 MCP Server (<code>/mcp</code>)</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Protocol Surface (<code>server/createApp.ts</code> + <code>server/mcpGateway.ts</code>):</strong></li><li class="b-sub"><code>GET /mcp</code> — server metadata (<code>serverInfo</code>, tool &amp; KPI counts).</li><li class="b-sub"><code>DELETE /mcp</code> — closes <code>Mcp-Session-Id</code>.</li><li class="b-sub"><code>POST /mcp</code> — JSON-RPC 2.0 methods: <code>initialize</code>, <code>ping</code>, <code>notifications/initialized</code>, <code>tools/list</code>, <code>tools/call</code>, <code>resources/list</code>, <code>resources/read</code>.</li><li class="b-main"><strong>Approved-Only Knowledge Sync:</strong></li><li class="b-sub"><code>POST /api/mcp/sync</code> pushes only approved workspace/catalog artifacts into the in-memory knowledge mirror (<code>/api/knowledge/canonical-concepts</code>, <code>/api/knowledge/concepts</code>). Unapproved drafts are excluded.</li><li class="b-sub"><code>GET /api/mcp/export/yaml</code> exports <code>semantic_catalog.yaml</code> (<code>?inline=1</code> for browser preview).</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>12 / 22</span></div></section><section class="slide" data-note="Walk through the two defense layers: (1) `403` at token issuance if caller&#x27;s app role forbids the requested MCP persona, (2) server reads `role` strictly from the verified `&lt;smcp.*&gt;` HMAC signature at tool call time—never from untrusted JSON arguments. Mention `parseJsonSafe()` defending the frontend against unexpected HTML/proxy errors.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act IV: Governed MCP Gateway &amp; AI Evals · Slide 12</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">Server-Enforced MCP Persona RBAC (<code>403</code> &amp; <code>DENIED</code>)</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Two-Layer Defense Against Privilege Escalation:</strong></li><li class="b-sub"><strong>Session Issuance Guard (<code>POST /api/mcp/session</code>):</strong> Validates requested <code>mcpRole</code> against the caller&#x27;s app role policy (<code>allowedMcpRoles</code>). Requesting an unauthorized persona (e.g., <code>analyst</code> requesting <code>finance_manager</code>) returns <strong>HTTP <code>403</code></strong> before any token is minted.</li><li class="b-sub"><strong>Tool Execution Guard (<code>POST /mcp</code>):</strong> Reads <code>role</code> <strong>exclusively</strong> from the verified HMAC <code>&lt;smcp.*&gt;</code> token. Any attempt to pass a spoofed <code>role</code> argument or raw SQL inside tool parameters is rejected (<code>DENIED</code>) and recorded in <code>/api/mcp/audit</code>.</li><li class="b-main"><strong>Persona Outcome Matrix:</strong></li><li class="b-sub"><code>finance_manager</code>: allowed financial KPIs &amp; restricted cost centers.</li><li class="b-sub"><code>analyst</code>: aggregated views; restricted fields automatically <strong><code>MASKED</code></strong>.</li><li class="b-sub"><code>restricted_user</code>: minimal public catalog; sensitive KPIs <strong><code>DENIED</code></strong>.</li><li class="b-main"><strong>Safe Frontend Parsing:</strong> <code>parseJsonSafe()</code> inspects <code>Content-Type</code> before <code>JSON.parse()</code> so proxy/404/HTML errors never crash the UI.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>13 / 22</span></div></section><section class="slide" data-note="Contrast the deterministic `8/8` suite (CI-friendly, zero LLM cost) with NL Probe and side-by-side Gemini 4 Hydrogen vs Anthropic Claude tool-routing evals.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act IV: Governed MCP Gateway &amp; AI Evals · Slide 13</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">Deterministic Eval, Red-Team &amp; Multi-Model Comparison</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Three Verification Loops Built into MCP Gateway Studio:</strong></li><li class="b-sub"><strong>Deterministic Eval &amp; Red-Team (<code>POST /api/mcp/eval/run</code>):</strong> Runs <strong><code>8/8</code></strong> scripted authorization, spoofing, SQL-injection, and masking scenarios without needing an LLM.</li><li class="b-sub"><strong>Natural-Language Probe (<code>POST /api/mcp/eval/nl-probe</code>):</strong> NL request → AI selects MCP tool → executes through real server-side RBAC (proving AI cannot bypass policy).</li><li class="b-sub"><strong>Model Routing Comparison (<code>POST /api/mcp/eval/compare</code>):</strong> Runs identical MCP test prompts side-by-side across <strong>Gemini 4 Hydrogen</strong> and <strong>Anthropic Claude</strong> to compare tool-selection accuracy and latency.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>14 / 22</span></div></section><section class="slide" data-note="Emphasize server-only API keys, pre-flight regex/token PII masking, and the `CLOSED` → `OPEN` → `HALF_OPEN` breaker engaging deterministic heuristics so outages degrade gracefully.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act IV: Governed MCP Gateway &amp; AI Evals · Slide 14</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">Server-Side AI Proxy, PII Masking &amp; Circuit Breaker</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Zero Client Key Exposure:</strong></li><li class="b-sub"><code>GEMINI_API_KEY</code> and <code>ANTHROPIC_API_KEY</code> live exclusively in server Secrets—never shipped to browser bundles or requested via UI forms.</li><li class="b-main"><strong>Pre-Flight PII Masking (<code>POST /api/ai/pii-mask</code>):</strong></li><li class="b-sub">Tokenizes emails, IBANs, credit card numbers, tax IDs/PIB, phone numbers, and IP addresses <em>before</em> outbound AI requests leave Express.</li><li class="b-main"><strong>Circuit Breaker (<code>GET /api/ai/circuit-breaker/status</code>):</strong></li><li class="b-sub">State machine: <code>CLOSED</code> → <code>OPEN</code> → <code>HALF_OPEN</code>.</li><li class="b-sub">Admin-only <code>POST /api/ai/circuit-breaker/trip</code> and <code>/reset</code> allow live chaos testing.</li><li class="b-sub">When <code>OPEN</code>, AI endpoints transparently engage deterministic heuristic fallbacks (Levenshtein, taxonomy, canonical signals) so user workflows stay online.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>15 / 22</span></div></section><section class="slide" data-note="Explicitly restate **`[INTERACTIVE SIMULATION LAB]`** before clicking. Show additive vs breaking classification and JSONB overflow capture.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act V: Architecture Studios Tour (P0–P2 Labs) · Slide 15</span>    <div class="badge-group"><span class="badge badge-sim">INTERACTIVE SIMULATION LAB</span></div>  </div>  <h2 class="slide-title">Schema Drift Studio</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Problem Modeled:</strong> Upstream systems silently add columns, rename keys, or widen payloads—breaking rigid warehouse loads.</li><li class="b-main"><strong>Lab Mechanics:</strong></li><li class="b-sub">Compares incoming payloads against registered canonical contracts, classifying <strong>additive</strong> (non-breaking) vs. <strong>breaking</strong> changes.</li><li class="b-sub">Demonstrates dynamic <code>JSONB</code> overflow capture for unexpected attributes alongside DLQ routing for incompatible schema mutations.</li><li class="b-sub"><em>Production Blueprint:</em> Pair with versioned schema registry and CI/CD contract checks.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>16 / 22</span></div></section><section class="slide" data-note="Connect back to HITL Destination Preview—strict ISO parsing and explicit failure modes (`fail_fast`, `coerce_with_warning`, `quarantine_dlq`).">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act V: Architecture Studios Tour (P0–P2 Labs) · Slide 16</span>    <div class="badge-group"><span class="badge badge-sim">INTERACTIVE SIMULATION LAB</span></div>  </div>  <h2 class="slide-title">Type Coercion Studio</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Problem Modeled:</strong> Locale dates (<code>DD/MM/YYYY</code> vs. <code>YYYY-MM-DD</code>), decimal commas vs. dots, currency symbols, and string-encoded booleans silently corrupt analytics.</li><li class="b-main"><strong>Lab Mechanics:</strong></li><li class="b-sub">Enforces strict ISO date parsing, numeric precision bounds, and explicit failure policies (<code>fail_fast</code> vs. <code>coerce_with_warning</code> vs. <code>quarantine_dlq</code>).</li><li class="b-sub">Mirrors the safe coercion discipline used by HITL Destination Preview—without <code>eval()</code> or unguarded casting.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>17 / 22</span></div></section><section class="slide" data-note="Walk through survivorship rules and Golden Record lineage—why *explainability* matters as much as fuzzy dedup accuracy.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act V: Architecture Studios Tour (P0–P2 Labs) · Slide 17</span>    <div class="badge-group"><span class="badge badge-sim">INTERACTIVE SIMULATION LAB</span></div>  </div>  <h2 class="slide-title">Entity Resolution (MDM) &amp; Golden Records</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Problem Modeled:</strong> Duplicate customer/vendor records across SAP, Salesforce, and Workday produce conflicting KPIs and broken joins.</li><li class="b-main"><strong>Lab Mechanics:</strong></li><li class="b-sub">Fuzzy matching across candidate identifiers, names, and tax/address tokens.</li><li class="b-sub">Configurable <strong>survivorship rules</strong> (source authority, recency, completeness) assembling a <strong>Golden Record</strong> with merge lineage so analysts see exactly <em>which system won each attribute</em>.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>18 / 22</span></div></section><section class="slide" data-note="Explain the dual-write problem solved by committing canonical row + outbox event in one SQL transaction, then briefly mention `GraphQL AST ⇄ gRPC FieldMask` projection mapping.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act V: Architecture Studios Tour (P0–P2 Labs) · Slide 18</span>    <div class="badge-group"><span class="badge badge-sim">INTERACTIVE SIMULATION LAB</span></div>  </div>  <h2 class="slide-title">Transactional Outbox &amp; Multi-Protocol Studio</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Transactional Outbox (CDC / Debezium / Kafka):</strong></li><li class="b-sub">Models atomic writes updating <strong>both</strong> <code>canonical_vendors</code> and the <code>outbox_events</code> table inside one SQL transaction—eliminating dual-write inconsistency between database and event bus.</li><li class="b-sub">Shows unprocessed event queuing, idempotent relay semantics, and replayability.</li><li class="b-main"><strong>Multi-Protocol Studio (<code>GraphQL AST ⇄ gRPC FieldMask</code>):</strong></li><li class="b-sub">Translates sparse projection masks across GraphQL selection sets and gRPC <code>FieldMask</code> payloads so downstream consumers fetch only authorized canonical attributes.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>19 / 22</span></div></section><section class="slide" data-note="Be direct: **local SQLite files do not persist on Vercel.** Recommend **Turso (libSQL)**, **PostgreSQL**, or **Firestore** for durable multi-region state.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act VI: Reality Check &amp; Appendices · Appendix A</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span><span class="badge badge-ref">REFERENCE BLUEPRINT</span></div>  </div>  <h2 class="slide-title">Unified Deployment Parity &amp; Persistence Reality</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Single Backend, Two Runtimes:</strong></li><li class="b-sub"><strong>AI Studio / Local:</strong> <code>server.ts</code> mounts <code>createApiApp()</code> from <code>server/createApp.ts</code> alongside Vite middleware on port <code>3000</code>.</li><li class="b-sub"><strong>Vercel Serverless:</strong> <code>api/mcp.ts</code> wraps the exact same <code>createApiApp()</code>, while <code>vercel.json</code> rewrites <code>/mcp</code>, <code>/api/auth/<em></code>, <code>/api/mcp/</em></code>, <code>/api/ai/<em></code>, <code>/api/knowledge/</em></code>, and <code>/api/health</code>.</li><li class="b-main"><strong>SQLite Serverless Caveat (Honest Boundary):</strong></li><li class="b-sub">A local SQLite file does <strong>not</strong> persist across Vercel serverless invocations (read-only bundle / ephemeral <code>/tmp</code>).</li><li class="b-sub"><strong>Recommended Durable Upgrade Paths:</strong> <strong>Turso (libSQL)</strong> (closest SQLite-compatible drop-in), <strong>PostgreSQL</strong> (Neon / Supabase / Cloud SQL), or <strong>Firebase Firestore</strong>.</li><li class="b-main"><strong>Demo State Notes:</strong> Workspace drafts use <code>localStorage</code>; auth users and MCP audit logs are in-memory (with env-seeded accounts surviving cold starts).</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>20 / 22</span></div></section><section class="slide" data-note="Use as a quick lookup during Q&amp;A; point out the split between public (6 handlers), `requireAuth`, `requireAdmin`, and `&lt;smcp.*&gt;` MCP endpoints.">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act VI: Reality Check &amp; Appendices · Appendix B</span>    <div class="badge-group"><span class="badge badge-live">LIVE SERVER-ENFORCED</span></div>  </div>  <h2 class="slide-title">Complete 34-Route API &amp; Security Header Reference</h2>  <div class="slide-body"><div class="layout-stack"><div class="table-wrap"><table class="deck-table"><thead><tr><th>Group</th><th>Count</th><th>Auth Header / Guard</th><th>Endpoints</th></tr></thead><tbody><tr><td><strong>Health</strong></td><td>1</td><td>Public</td><td><code>GET /api/health</code></td></tr><tr><td><strong>Auth</strong></td><td>11</td><td>Public (5) / <code>requireAuth</code> (2) / <code>requireAdmin</code> (4)</td><td><code>GET /status</code>, `POST /setup\</td><td>login\</td><td>logout<code>, </code>GET /me\</td><td>policy<code>, </code>PUT /policy<code>, </code>GET\</td><td>POST /users<code>, </code>DELETE /users/:username<code>, </code>POST /preview-role`</td></tr><tr><td><strong>Bounded AI &amp; CB</strong></td><td>9</td><td><code>requireAuth</code> (7) / <code>requireAdmin</code> (2)</td><td>`POST /test-connection\</td><td>pii-mask\</td><td>analyze-companion\</td><td>enhance-mappings\</td><td>enrich-metadata\</td><td>copilot<code>, </code>GET /circuit-breaker/status<code>, </code>POST /circuit-breaker/reset\</td><td>trip`</td></tr><tr><td><strong>Knowledge Mirror</strong></td><td>2</td><td><code>requireAuth</code></td><td><code>GET /api/knowledge/canonical-concepts</code>, <code>GET /api/knowledge/concepts</code></td></tr><tr><td><strong>MCP Management</strong></td><td>8</td><td><code>requireAuth</code> (+ role policy on <code>/session</code>)</td><td>`POST /session\</td><td>sync\</td><td>eval/run\</td><td>eval/compare\</td><td>eval/nl-probe<code>, </code>GET /overview\</td><td>audit\</td><td>export/yaml`</td></tr><tr><td><strong>MCP Protocol</strong></td><td>3</td><td><code>Authorization: Bearer &lt;smcp.*&gt;</code></td><td>`GET\</td><td>POST\</td><td>DELETE /mcp`</td></tr></tbody></table></div><div class="bullet-card bullet-compact"><ul><li class="b-main"><strong>Route Groups in <code>server/createApp.ts</code> (34 handlers total):</strong></li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>21 / 22</span></div></section><section class="slide" data-note="Close by naming the exact 4 steps required to graduate from pilot workbench to full enterprise production (durable DB, SSO/OIDC, shared signing secrets, operationalizing mTLS/ABAC/HSM &amp; GitOps).">  <div class="slide-accent"></div>  <div class="slide-header">    <span class="slide-kicker">Act VI: Reality Check &amp; Appendices · Appendix C</span>    <div class="badge-group"><span class="badge badge-ref">REFERENCE BLUEPRINT</span></div>  </div>  <h2 class="slide-title">Key Architecture Trade-Offs &amp; Production Hardening Roadmap</h2>  <div class="slide-body"><div class="layout-single"><div class="bullet-card"><ul><li class="b-main"><strong>Deliberate v2.0 Trade-Offs:</strong></li><li class="b-sub"><em>In-memory auth tokens vs. browser storage:</em> Eliminates XSS token persistence at the cost of re-authenticating on hard page refresh.</li><li class="b-sub"><em>Explicit <code>authFetch()</code> vs. patching <code>window.fetch</code>:</em> Works safely in locked-down iframe previews (getter-only <code>window.fetch</code>) and keeps auth headers explicit.</li><li class="b-sub"><em>Heuristic scoring vs. opaque ML classifier:</em> Slightly more upfront glossary stewardship in exchange for deterministic repeatability and clear explainability.</li><li class="b-sub"><em>No arbitrary Python execution in browser HITL:</em> Limits preview transforms to 5 safe built-ins in exchange for zero client RCE risk.</li><li class="b-main"><strong>Enterprise Hardening Checklist (Post-Pilot):</strong></li><li class="b-sub">Replace in-memory auth &amp; MCP audit stores with durable PostgreSQL / Turso / Firestore.</li><li class="b-sub">Swap demo <code>scrypt</code> users for SSO / OIDC / SAML identity provider.</li><li class="b-sub">Add persistent secret signing keys (<code>SEMANTRA_AUTH_SECRET</code>, <code>SEMANTRA_MCP_SECRET</code>) across horizontal replicas.</li><li class="b-sub">Operationalize reference blueprints: mTLS / ABAC / HSM key management, GitOps ODC contract CI checks, and Kafka/Debezium relay behind the Transactional Outbox pattern.</li></ul></div></div></div>  <div class="slide-footer"><span>Semantra v2.0 · Track B: Technical &amp; Architecture Deep Dive</span><span>22 / 22</span></div></section></div>
+    </main>
+    <footer class="toolbar">
+      <div class="tb-group">
+        <button id="btnPrev" class="tb-btn" type="button">← Prev</button>
+        <span id="counter" class="tb-counter">1 / 22</span>
+        <button id="btnNext" class="tb-btn" type="button">Next →</button>
+      </div>
+      <div class="tb-group">
+        <button id="btnNotes" class="tb-btn" type="button">Notes (N)</button>
+        <button id="btnGrid" class="tb-btn" type="button">Grid (G)</button>
+        <button id="btnQA" class="tb-btn" type="button">Q&amp;A (Q)</button>
+        <button id="btnFS" class="tb-btn" type="button">Fullscreen (F)</button>
+        <button id="btnPrint" class="tb-btn" type="button">PDF / Print</button>
+        <a class="tb-btn" href="Semantra_v2_Track_A_User_Mechanism.html">← Track A</a>
+      </div>
+    </footer>
+  </div>
+
+  <aside id="notesDrawer" class="notes-drawer" aria-live="polite">
+    <div class="notes-label">Speaker Notes (press N or Esc to close)</div>
+    <div id="notesText" class="notes-text"></div>
+  </aside>
+
+  <div id="gridModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-head"><h3>Slide Overview (22 Slides)</h3><button id="closeGrid" class="tb-btn" type="button">Close</button></div>
+      <div class="modal-body"><div class="grid-tiles"><button type="button" class="grid-tile"><div class="gt-num">01 · COVER</div><div class="gt-title">Track B: Technical &amp; Architecture Deep Dive</div></button><button type="button" class="grid-tile"><div class="gt-num">02 · Slide 1</div><div class="gt-title">Title: Semantra v2.0 — Architecture &amp; Security Deep Dive</div></button><button type="button" class="grid-tile"><div class="gt-num">03 · Slide 2</div><div class="gt-title">System Architecture Overview</div></button><button type="button" class="grid-tile"><div class="gt-num">04 · Slide 3</div><div class="gt-title">Truth-in-Architecture: Capability Tiers Matrix</div></button><button type="button" class="grid-tile"><div class="gt-num">05 · Slide 4</div><div class="gt-title">Dual-Header Security Isolation</div></button><button type="button" class="grid-tile"><div class="gt-num">06 · Slide 5</div><div class="gt-title">Cryptographic Auth &amp; Fail-Closed Middleware</div></button><button type="button" class="grid-tile"><div class="gt-num">07 · Slide 6</div><div class="gt-title">Resilient Environment-Seeded Accounts</div></button><button type="button" class="grid-tile"><div class="gt-num">08 · Slide 7</div><div class="gt-title">Role Policy Matrix &amp; Users &amp; Roles Admin Panel</div></button><button type="button" class="grid-tile"><div class="gt-num">09 · Slide 8</div><div class="gt-title">Deterministic 10-Signal Engine &amp; Mode 1/2 Bridge</div></button><button type="button" class="grid-tile"><div class="gt-num">10 · Slide 9</div><div class="gt-title">HITL Batch Validator &amp; Transform Preview Architecture</div></button><button type="button" class="grid-tile"><div class="gt-num">11 · Slide 10</div><div class="gt-title">Destination Preview UX &amp; Audit Accounting</div></button><button type="button" class="grid-tile"><div class="gt-num">12 · Slide 11</div><div class="gt-title">Streamable HTTP / JSON-RPC 2.0 MCP Server (/mcp)</div></button><button type="button" class="grid-tile"><div class="gt-num">13 · Slide 12</div><div class="gt-title">Server-Enforced MCP Persona RBAC (403 &amp; DENIED)</div></button><button type="button" class="grid-tile"><div class="gt-num">14 · Slide 13</div><div class="gt-title">Deterministic Eval, Red-Team &amp; Multi-Model Comparison</div></button><button type="button" class="grid-tile"><div class="gt-num">15 · Slide 14</div><div class="gt-title">Server-Side AI Proxy, PII Masking &amp; Circuit Breaker</div></button><button type="button" class="grid-tile"><div class="gt-num">16 · Slide 15</div><div class="gt-title">Schema Drift Studio</div></button><button type="button" class="grid-tile"><div class="gt-num">17 · Slide 16</div><div class="gt-title">Type Coercion Studio</div></button><button type="button" class="grid-tile"><div class="gt-num">18 · Slide 17</div><div class="gt-title">Entity Resolution (MDM) &amp; Golden Records</div></button><button type="button" class="grid-tile"><div class="gt-num">19 · Slide 18</div><div class="gt-title">Transactional Outbox &amp; Multi-Protocol Studio</div></button><button type="button" class="grid-tile"><div class="gt-num">20 · Appendix A</div><div class="gt-title">Unified Deployment Parity &amp; Persistence Reality</div></button><button type="button" class="grid-tile"><div class="gt-num">21 · Appendix B</div><div class="gt-title">Complete 34-Route API &amp; Security Header Reference</div></button><button type="button" class="grid-tile"><div class="gt-num">22 · Appendix C</div><div class="gt-title">Key Architecture Trade-Offs &amp; Production Hardening Roadmap</div></button></div></div>
+    </div>
+  </div>
+
+  <div id="qaModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-head"><h3>Tough Q&amp;A Defense Sheet</h3><button id="closeQA" class="tb-btn" type="button">Close</button></div>
+      <div class="modal-body"><div class="qa-item"><div class="qa-q"><em>&quot;Is <code>0.85</code> a true probability—can we auto-approve everything above it?&quot;</em></div><div class="qa-a">No. It is a <strong>normalized heuristic ranking score</strong> (<code>0.00–1.00</code>), not a calibrated probability. Use it to fast-track analyst review and benchmark thresholds against your own Golden Master dataset—not to bypass governance blindly.</div></div><div class="qa-item"><div class="qa-q"><em>&quot;Why maintain Canonical, Knowledge, AND Overlays? Isn&#x27;t one table simpler?&quot;</em></div><div class="qa-a">One table mixes local hacks with corporate law. Keeping <strong>Active Overlays</strong> separate lets a single SAP rollout ship safely today without corrupting <strong>Knowledge Concepts</strong> (vendor translations/PII) or the <strong>Canonical Glossary</strong> (enterprise-wide authority).</div></div><div class="qa-item"><div class="qa-q"><em>&quot;What stops an AI agent from asking MCP for data above its role—or passing <code>role: &#x27;finance_manager&#x27;</code>?&quot;</em></div><div class="qa-a">Two independent server guards: (1) <code>POST /api/mcp/session</code> checks <code>allowedMcpRoles</code> and returns <code>403</code> for unauthorized personas; (2) <code>POST /mcp</code> reads the role <strong>exclusively</strong> from the verified HMAC token and rejects spoofed <code>role</code> arguments or raw SQL (<code>DENIED</code>), logging the attempt in audit.</div></div><div class="qa-item"><div class="qa-q"><em>&quot;Why do users created in the UI disappear after restart or Vercel cold start?&quot;</em></div><div class="qa-a">In demo mode, runtime-created users and MCP audit logs live in server memory. Setting <code>SEMANTRA_ADMIN_PASSWORD</code> and <code>SEMANTRA_DEMO_USERS</code> seeds accounts deterministically across restarts; for full persistence in production, move auth/audit to Turso/libSQL, PostgreSQL, or Firestore.</div></div><div class="qa-item"><div class="qa-q"><em>&quot;Can Semantra use SQLite directly on Vercel?&quot;</em></div><div class="qa-a">No—Vercel&#x27;s serverless filesystem is read-only/ephemeral (<code>/tmp</code> does not persist across invocations). Local SQLite works only in persistent single-node/local setups. Use <strong>Turso (libSQL)</strong> for SQLite compatibility or <strong>PostgreSQL / Firestore</strong> for durable serverless persistence.</div></div><div class="qa-item"><div class="qa-q"><em>&quot;Why store auth tokens in memory instead of <code>localStorage</code>?&quot;</em></div><div class="qa-a">Storing bearer tokens in <code>localStorage</code> exposes them to XSS persistence across sessions. In-memory tokens disappear on tab close or hard refresh, reducing blast radius—at the intentional trade-off of re-authenticating on reload.</div></div><div class="qa-item"><div class="qa-q"><em>&quot;What happens if Gemini or Anthropic goes down in the middle of a mapping review?&quot;</em></div><div class="qa-a">Only bounded assistive features depend on external LLMs. The <strong>Circuit Breaker</strong> transitions to <code>OPEN</code> and endpoints automatically fall back to deterministic heuristics (<code>name</code>, <code>pattern</code>, <code>canonical</code>, Levenshtein) so core workflows continue uninterrupted.</div></div><div class="qa-item"><div class="qa-q"><em>&quot;Does HITL Destination Preview execute the generated Python code?&quot;</em></div><div class="qa-a">No—for browser safety, it never executes arbitrary Python or <code>eval()</code>. It runs 5 safe built-in preview transforms (<code>Prefix</code>, <code>Revenue Tiering</code>, <code>Case</code>, <code>ISO Date</code>, <code>Trim</code>) matched from mapping metadata. Production Python/PySpark/dbt runs in your target pipeline.</div></div><div class="qa-item"><div class="qa-q"><em>&quot;Are the 6 Architecture Studios production engines today?&quot;</em></div><div class="qa-a">The <strong>HITL batch validator</strong> runs real RFC 4180 parsing, transform previews, and cell diagnostics. The other 5 (<code>Schema Drift</code>, <code>Type Coercion</code>, <code>Entity Resolution</code>, <code>Transactional Outbox</code>, <code>Multi-Protocol</code>) are <strong>Interactive Simulation Labs</strong> modeling enterprise architecture patterns in memory so teams align on contracts before implementation.</div></div></div>
+    </div>
+  </div>
+
+  <script>
+(() => {
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const counter = document.getElementById('counter');
+  const progress = document.getElementById('progress');
+  const notesDrawer = document.getElementById('notesDrawer');
+  const notesText = document.getElementById('notesText');
+  const notesBtn = document.getElementById('btnNotes');
+  const gridModal = document.getElementById('gridModal');
+  const qaModal = document.getElementById('qaModal');
+  const tiles = Array.from(document.querySelectorAll('.grid-tile'));
+  let idx = 0;
+
+  function render() {
+    slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+    tiles.forEach((t, i) => t.classList.toggle('current', i === idx));
+    counter.textContent = `${idx + 1} / ${slides.length}`;
+    progress.style.width = `${((idx + 1) / slides.length) * 100}%`;
+    const note = slides[idx].dataset.note || 'No speaker notes for this slide.';
+    notesText.textContent = note;
+    history.replaceState(null, '', `#${idx + 1}`);
+  }
+
+  function go(n) {
+    idx = Math.max(0, Math.min(slides.length - 1, n));
+    render();
+  }
+
+  function toggleNotes() {
+    const open = notesDrawer.classList.toggle('open');
+    notesBtn.classList.toggle('active', open);
+  }
+
+  function toggleGrid(force) {
+    const open = typeof force === 'boolean' ? force : !gridModal.classList.contains('open');
+    gridModal.classList.toggle('open', open);
+    if (open) qaModal.classList.remove('open');
+  }
+
+  function toggleQA(force) {
+    const open = typeof force === 'boolean' ? force : !qaModal.classList.contains('open');
+    qaModal.classList.toggle('open', open);
+    if (open) gridModal.classList.remove('open');
+  }
+
+  function toggleFS() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.();
+    } else {
+      document.exitFullscreen?.();
+    }
+  }
+
+  document.getElementById('btnPrev').addEventListener('click', () => go(idx - 1));
+  document.getElementById('btnNext').addEventListener('click', () => go(idx + 1));
+  notesBtn.addEventListener('click', toggleNotes);
+  document.getElementById('btnGrid').addEventListener('click', () => toggleGrid());
+  document.getElementById('btnQA').addEventListener('click', () => toggleQA());
+  document.getElementById('btnFS').addEventListener('click', toggleFS);
+  document.getElementById('btnPrint').addEventListener('click', () => window.print());
+  document.getElementById('closeGrid').addEventListener('click', () => toggleGrid(false));
+  document.getElementById('closeQA').addEventListener('click', () => toggleQA(false));
+  gridModal.addEventListener('click', (e) => { if (e.target === gridModal) toggleGrid(false); });
+  qaModal.addEventListener('click', (e) => { if (e.target === qaModal) toggleQA(false); });
+
+  tiles.forEach((t, i) => t.addEventListener('click', () => { go(i); toggleGrid(false); }));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { toggleGrid(false); toggleQA(false); notesDrawer.classList.remove('open'); notesBtn.classList.remove('active'); return; }
+    if (gridModal.classList.contains('open') || qaModal.classList.contains('open')) return;
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); go(idx + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(idx - 1); }
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(slides.length - 1);
+    else if (e.key.toLowerCase() === 'n') toggleNotes();
+    else if (e.key.toLowerCase() === 'g') toggleGrid();
+    else if (e.key.toLowerCase() === 'q') toggleQA();
+    else if (e.key.toLowerCase() === 'f') toggleFS();
+  });
+
+  const hashNum = parseInt(location.hash.replace('#', ''), 10);
+  if (!Number.isNaN(hashNum) && hashNum >= 1 && hashNum <= slides.length) idx = hashNum - 1;
+  render();
+})();
+</script>
+</body>
+</html>

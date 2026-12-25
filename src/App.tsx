@@ -10,6 +10,7 @@ import { BenchmarksView } from './components/BenchmarksView';
 import { AdminView } from './components/AdminView';
 import { SystemConfigView } from './components/SystemConfigView';
 import { HelpModal } from './components/HelpModal';
+import { PresentationsModal } from './components/PresentationsModal';
 import { ContractReverseEngineeringView } from './components/ContractReverseEngineeringView';
 import { SchemaDriftStudio } from './components/SchemaDriftStudio';
 import { JsonSchemaCoercionStudio } from './components/JsonSchemaCoercionStudio';
@@ -560,6 +561,7 @@ export default function App() {
   const [workspaceMode, setWorkspaceMode] = useState<'standard' | 'reverse_engineering'>('standard');
   const [isMappingLoading, setIsMappingLoading] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isPresentationsOpen, setIsPresentationsOpen] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
 
   // Sync state to localStorage
@@ -1238,6 +1240,7 @@ export default function App() {
         activeProvider={aiConfig.provider}
         activeModelName={aiConfig.modelName} 
         onOpenHelp={() => setIsHelpOpen(true)}
+        onOpenPresentations={() => setIsPresentationsOpen(true)}
         mappingCount={mappings.length}
         lowConfidenceCount={mappings.filter(m => m.confidence === 'low' || m.confidence === 'medium').length}
         selectedPreset={selectedPreset}
@@ -1364,6 +1367,7 @@ export default function App() {
 
       {/* Global Help Documentation Modal */}
       <HelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
+      <PresentationsModal isOpen={isPresentationsOpen} onClose={() => setIsPresentationsOpen(false)} />
       <OfflineIndicator />
 
       {/* Reset Workspace Confirmation Modal */}

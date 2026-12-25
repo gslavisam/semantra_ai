@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Semantra v2.0 — Presentations</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: #F5F2EC;
+      color: #1C1917;
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px;
+    }
+    .wrap { max-width: 960px; width: 100%; }
+    .kicker { font-family: ui-monospace, Consolas, monospace; font-size: 11px; letter-spacing: 0.14em; color: #57534E; text-transform: uppercase; margin-bottom: 10px; }
+    h1 { font-size: 36px; font-weight: 800; letter-spacing: -0.025em; margin-bottom: 10px; }
+    .lead { font-size: 16px; color: #57534E; margin-bottom: 28px; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+    .card {
+      background: #FFFDFA;
+      border: 1.5px solid #D6D3C9;
+      border-radius: 12px;
+      padding: 26px;
+      text-decoration: none;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: all 0.16s ease;
+    }
+    .card:hover { transform: translateY(-2px); box-shadow: 0 14px 32px rgba(28, 25, 23, 0.08); }
+    .card-a:hover { border-color: #047857; }
+    .card-b:hover { border-color: #4338CA; }
+    .tag {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 10px; font-weight: 700; width: fit-content;
+      padding: 4px 10px; border-radius: 5px;
+    }
+    .tag-a { background: #ECFDF5; color: #047857; border: 1px solid #6EE7B7; }
+    .tag-b { background: #EEF2FF; color: #4338CA; border: 1px solid #A5B4FC; }
+    .card h2 { font-size: 20px; font-weight: 800; }
+    .card p { font-size: 14px; line-height: 1.5; color: #57534E; flex: 1; }
+    .cta { font-family: ui-monospace, Consolas, monospace; font-size: 12px; font-weight: 700; margin-top: 6px; }
+    .card-a .cta { color: #047857; }
+    .card-b .cta { color: #4338CA; }
+    .foot { margin-top: 22px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #78716C; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="kicker">Semantra v2.0 · Warm Stone Presentation Suite</div>
+    <h1>Choose a Presentation Deck</h1>
+    <p class="lead">Self-contained, offline-ready HTML presentations with keyboard navigation, embedded Speaker Notes (<code>N</code>), Q&amp;A Defense Sheet (<code>Q</code>), Slide Overview Grid (<code>G</code>), Fullscreen (<code>F</code>), and clean 16:9 PDF printing.</p>
+    <div class="grid">
+      <a class="card card-a" href="Semantra_v2_Track_A_User_Mechanism.html">
+        <span class="tag tag-a">TRACK A · 30–40 MIN · 24 + COVER</span>
+        <h2>User &amp; Mechanism Walkthrough</h2>
+        <p>Background, deterministic-first model, 10-signal scoring &amp; confidence bands, Mode 1 Tabular &amp; DB Schema, Mode 2 Contract Reverse Engineering, all 6 Core Workbench sections, Canonical/Knowledge/Overlays, Check-In &amp; 3-Way Merge, and Audit Trail.</p>
+        <span class="cta">Open Track A Deck →</span>
+      </a>
+      <a class="card card-b" href="Semantra_v2_Track_B_Technical_Architecture.html">
+        <span class="tag tag-b">TRACK B · 30–45 MIN · 18 + 3 APP.</span>
+        <h2>Technical &amp; Architecture Deep Dive</h2>
+        <p>Unified Express backend, dual-header Auth/RBAC (<code>scrypt</code> + HMAC), Users &amp; Roles matrix, HITL Destination Preview validator, JSON-RPC 2.0 MCP Gateway, AI evals &amp; Circuit Breaker, Architecture Studios (P0–P2), and deployment parity.</p>
+        <span class="cta">Open Track B Deck →</span>
+      </a>
+    </div>
+    <p class="foot">Need native PowerPoint (.pptx)? Run locally: <code>pip install python-pptx &amp;&amp; python docs/presentation/build_v2_pptx.py</code></p>
+  </main>
+</body>
+</html>

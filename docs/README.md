@@ -8,6 +8,10 @@ Sve aktivne v2.0 reference fizički su odvojene od zastarelih Python/FastAPI/Str
 - [`reference/API_AND_MCP_REFERENCE.md`](reference/API_AND_MCP_REFERENCE.md) — svih 23 HTTP/JSON-RPC ruta, MCP RBAC matrice, AI proxy (Gemini + Anthropic), PII masking i circuit breaker
 - [`reference/HITL_BATCH_VALIDATION.md`](reference/HITL_BATCH_VALIDATION.md) — RFC 4180 CSV/JSON upload, 720-row simulator, transform preview, cell-level validacija i Clean/DLQ CSV izvoz
 
+## Prezentacioni paket (`presentation/` — UP TO DATE, English)
+
+- [`presentation/README.md`](presentation/README.md) — Dual-track v2.0 prezentacioni paket (**Track A:** User & Mechanism walkthrough, 24 slajda; **Track B:** Technical & Architecture deep dive, 18+3 slajda), live demo runbook, speaker notes & Q&A, screenshot mapa i opciona Warm Stone `.pptx` skripta
+
 ## Pozadinski materijali (`patterns/`, `vision/`)
 
 - `patterns/` — QuickBooks i Workday mapping šabloni (domenska inspiracija)
